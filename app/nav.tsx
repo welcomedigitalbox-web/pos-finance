@@ -7,9 +7,8 @@ import { APP_URL } from "@/lib/apps";
 import { useAuth } from "./auth-context";
 import { useLanguage } from "./language-context";
 import type { TranslationKey } from "./i18n";
-import { PAGE_OPTIONS, GROUP_LABELS, PageGroup, hasPermission } from "./permissions";
-
-const GROUPS: PageGroup[] = ["entry", "outstanding", "books", "setup"];
+import { hasPermission } from "./permissions";
+import { SECTIONS, sectionFor } from "./sections";
 
 export default function Nav() {
   const pathname = usePathname();
@@ -21,16 +20,14 @@ export default function Nav() {
 
   if (pathname === "/login" || !profile) return null;
 
-  const visible = PAGE_OPTIONS.filter((p) => hasPermission(profile, p.key));
+  // A section is listed when the person may open at least one of its pages,
+  // and it opens at the first page they are allowed.
+  const sections = SECTIONS.map((s) => ({
+    section: s,
+    tabs: s.tabs.filter((tab) => hasPermission(profile, tab.key)),
+  })).filter((s) => s.tabs.length > 0);
 
-  // Where you are. A detail screen is not in the page list, so the trail
-  // falls back to the longest page whose address this one starts with.
-  const activePage = PAGE_OPTIONS.find((p) => p.href === pathname);
-  const trailPage =
-    activePage ||
-    PAGE_OPTIONS.filter((p) => p.href !== "/" && pathname.startsWith(p.href + "/")).sort(
-      (a2, b2) => b2.href.length - a2.href.length
-    )[0];
+  const here = sectionFor(pathname);
 
   return (
     <>
@@ -48,30 +45,24 @@ export default function Nav() {
           <span className="font-semibold">{t("dept_finance")}</span>
         </div>
 
-        {GROUPS.map((g) => {
-          const pages = visible.filter((p) => p.group === g);
-          if (pages.length === 0) return null;
-          return (
-            <div key={g} className="mb-2">
-              <div className="px-4 py-1 text-[10px] uppercase tracking-wide text-slate-400">
-                {t(GROUP_LABELS[g] as TranslationKey)}
-              </div>
-              {pages.map((p) => (
-                <Link
-                  key={p.href}
-                  href={p.href}
-                  className={`block px-4 py-2 text-sm ${
-                    pathname === p.href
-                      ? "bg-blue-50 text-blue-600 font-semibold border-r-2 border-blue-600"
-                      : "text-slate-600"
-                  }`}
-                >
-                  {t(p.labelKey as TranslationKey)}
-                </Link>
-              ))}
-            </div>
-          );
-        })}
+        <div className="pb-2">
+          {sections.map(({ section, tabs }) => {
+            const active = here?.section.key === section.key;
+            return (
+              <Link
+                key={section.key}
+                href={tabs[0].href}
+                className={`block px-4 py-2 text-sm ${
+                  active
+                    ? "bg-blue-50 text-blue-600 font-semibold border-r-2 border-blue-600"
+                    : "text-slate-600"
+                }`}
+              >
+                {t(section.labelKey as TranslationKey)}
+              </Link>
+            );
+          })}
+        </div>
       </aside>
 
       <div className="sm:ml-56">
@@ -114,25 +105,24 @@ export default function Nav() {
             </div>
           </div>
 
-          {pathname !== "/" && trailPage && (
+          {pathname !== "/" && here && (
             <div className="px-3 sm:px-4 pb-1.5 flex items-center gap-1 text-[11px] text-slate-400">
               <Link href="/" className="hover:text-slate-600">
                 {t("dept_finance")}
               </Link>
               <span>/</span>
-              <Link
-                href={
-                  (visible.find((p) => p.group === trailPage.group) || trailPage).href
-                }
-                className="hover:text-slate-600"
-              >
-                {t(GROUP_LABELS[trailPage.group] as TranslationKey)}
+              <Link href={here.section.tabs[0].href} className="hover:text-slate-600">
+                {t(here.section.labelKey as TranslationKey)}
               </Link>
-              <span>/</span>
-              <span className="text-slate-600 font-medium">
-                {t(trailPage.labelKey as TranslationKey)}
-              </span>
-              {!activePage && (
+              {here.section.tabs.length > 1 && (
+                <>
+                  <span>/</span>
+                  <span className="text-slate-600 font-medium">
+                    {t(here.tab.labelKey as TranslationKey)}
+                  </span>
+                </>
+              )}
+              {pathname !== here.tab.href && (
                 <>
                   <span>/</span>
                   <span className="text-slate-600 font-medium">

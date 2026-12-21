@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import Nav from "./nav";
+import SectionTabs from "./section-tabs";
 import AccessGate from "./access-gate";
 import { StoreProvider } from "./store-context";
 import { AuthProvider } from "./auth-context";
@@ -20,7 +21,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <StoreProvider>
               <Nav />
               <main className="sm:ml-56 px-4 sm:px-6 pb-16 overflow-x-hidden">
-                <AccessGate>{children}</AccessGate>
+                <AccessGate>
+                  <SectionTabs />
+                  {children}
+                </AccessGate>
               </main>
             </StoreProvider>
           </AuthProvider>

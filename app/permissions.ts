@@ -7,6 +7,7 @@
 export type PageKey =
   | "fin-dashboard"
   | "fin-sales"
+  | "fin-online-orders"
   | "fin-vouchers"
   | "fin-expenses"
   | "fin-methods"
@@ -31,6 +32,7 @@ export type PageKey =
   | "fin-accounts"
   | "fin-import"
   | "fin-damage"
+  | "fin-reconcile"
   | "fin-users";
 
 export type FinanceRole = "fin_admin" | "fin_manager" | "accountant" | "viewer";
@@ -50,6 +52,7 @@ export type PageGroup = "entry" | "outstanding" | "books" | "setup";
 export const PAGE_OPTIONS: { key: PageKey; href: string; labelKey: string; group: PageGroup }[] = [
   { key: "fin-dashboard", href: "/", labelKey: "nav_finDashboard", group: "entry" },
   { key: "fin-sales", href: "/sales", labelKey: "nav_finSales", group: "entry" },
+  { key: "fin-online-orders", href: "/online-orders", labelKey: "nav_finOnlineOrders", group: "entry" },
   { key: "fin-vouchers", href: "/vouchers", labelKey: "nav_finVouchers", group: "entry" },
   { key: "fin-expenses", href: "/expenses", labelKey: "nav_finExpenses", group: "entry" },
   { key: "fin-payments", href: "/payments", labelKey: "nav_finPayments", group: "entry" },
@@ -74,6 +77,7 @@ export const PAGE_OPTIONS: { key: PageKey; href: string; labelKey: string; group
   { key: "fin-damage", href: "/damage", labelKey: "nav_finDamage", group: "entry" },
   { key: "fin-methods", href: "/methods", labelKey: "nav_finMethods", group: "setup" },
   { key: "fin-import", href: "/import", labelKey: "nav_finImport", group: "setup" },
+  { key: "fin-reconcile", href: "/reconcile", labelKey: "nav_finReconcile", group: "books" },
   { key: "fin-users", href: "/users", labelKey: "nav_finUsers", group: "setup" },
 ];
 
