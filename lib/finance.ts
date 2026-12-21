@@ -18,6 +18,8 @@ export type DocType =
 
 export type FinAccount = {
   expense_kind?: string | null;
+  entry_screen?: string | null;
+  entry_mode?: string | null;
   id: string;
   code: string;
   name: string;

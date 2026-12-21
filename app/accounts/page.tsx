@@ -343,6 +343,7 @@ export default function FinanceAccountsPage() {
               <th className="text-left px-3 py-2">{t("fin_accountCode")}</th>
               <th className="text-left px-3 py-2">{t("fin_accountName")}</th>
               <th className="text-left px-3 py-2">{t("fin_parentCode")}</th>
+              <th className="text-left px-3 py-2">{t("fin_entryScreen")}</th>
               <th className="text-left px-3 py-2">{t("fin_store")}</th>
               <th className="text-right px-3 py-2">{t("fin_openingBalance")}</th>
               <th className="text-left px-3 py-2">{t("admin_active")}</th>
@@ -351,7 +352,7 @@ export default function FinanceAccountsPage() {
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={7} className="text-center text-slate-400 py-8">{t("fin_loading")}</td></tr>
+              <tr><td colSpan={8} className="text-center text-slate-400 py-8">{t("fin_loading")}</td></tr>
             )}
             {!loading &&
               grouped.flatMap((g) =>
@@ -359,7 +360,7 @@ export default function FinanceAccountsPage() {
                   ? []
                   : [
                       <tr key={`h-${g.type}`} className="bg-slate-50/70">
-                        <td colSpan={7} className="px-3 py-1.5 text-xs font-semibold uppercase text-slate-500">
+                        <td colSpan={8} className="px-3 py-1.5 text-xs font-semibold uppercase text-slate-500">
                           {t(TYPE_LABEL[g.type])}
                         </td>
                       </tr>,
@@ -380,6 +381,25 @@ export default function FinanceAccountsPage() {
                             )}
                           </td>
                           <td className="px-3 py-2 font-mono text-xs text-slate-500">{a.parent_code || "-"}</td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            {a.entry_screen ? (
+                              <>
+                                <span className="text-slate-600">{a.entry_screen}</span>
+                                {a.entry_mode === "auto" && (
+                                  <span className="ml-2 px-2 py-0.5 rounded text-xs bg-slate-100 text-slate-500">
+                                    {t("fin_entryAuto")}
+                                  </span>
+                                )}
+                                {a.entry_mode === "manual" && (
+                                  <span className="ml-2 px-2 py-0.5 rounded text-xs bg-amber-100 text-amber-700">
+                                    {t("fin_entryManual")}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-slate-300">-</span>
+                            )}
+                          </td>
                           <td className="px-3 py-2 text-slate-500">{storeName(a.store_id)}</td>
                           <td className="px-3 py-2 text-right">{fmtMMK(a.opening_balance)}</td>
                           <td className="px-3 py-2">
@@ -396,7 +416,7 @@ export default function FinanceAccountsPage() {
                     ]
               )}
             {!loading && visible.length === 0 && (
-              <tr><td colSpan={7} className="text-center text-slate-400 py-8">{t("fin_empty")}</td></tr>
+              <tr><td colSpan={8} className="text-center text-slate-400 py-8">{t("fin_empty")}</td></tr>
             )}
           </tbody>
         </table>

@@ -1185,6 +1185,9 @@ export const translations = {
     rec_lines: "စာကြောင်း",
     rec_sold: "ရောင်းရငွေ",
     rec_whyUncosted: "အရင်း မပါရင် အမြတ်က အမှန်ထက် ပိုပြနေမယ်",
+    fin_entryScreen: "ဘယ်မှာ ရိုက်ရမလဲ",
+    fin_entryAuto: "အလိုအလျောက်",
+    fin_entryManual: "လက်နဲ့",
   },
   en: {
     drawer_zReport: "Cash Drawer Z-Report",
@@ -2370,6 +2373,9 @@ export const translations = {
     rec_lines: "Lines",
     rec_sold: "Sold",
     rec_whyUncosted: "Without a cost the margin reads higher than it is",
+    fin_entryScreen: "Entered on",
+    fin_entryAuto: "auto",
+    fin_entryManual: "by hand",
   },
 } as const;
 
