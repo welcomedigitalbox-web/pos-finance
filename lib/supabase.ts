@@ -26,7 +26,31 @@ export type StoreRow = {
   is_warehouse: boolean;
   is_active: boolean;
   region: string | null;
+  /** Kinds of sale this store serves: walk_in, online, wholesale. Empty
+   *  counts as walk_in, so a store added and not yet ticked still works. */
+  sale_types?: string[] | null;
 };
+
+/** Which stores a sale of this kind may be rung up at. A channel with no
+ *  rule of its own (a salesman, anything else) is not narrowed. */
+export const CHANNEL_SALE_TYPE: Record<string, string | null> = {
+  showroom: "walk_in",
+  online: "online",
+  wholesale: "wholesale",
+  salesman: null,
+  other: null,
+};
+
+export function storesForChannel(stores: StoreRow[], channel: string): StoreRow[] {
+  const want = CHANNEL_SALE_TYPE[channel] ?? null;
+  if (!want) return stores.filter((s) => s.id !== "OLD");
+  return stores.filter((s) => {
+    if (s.id === "OLD") return false;
+    const t = s.sale_types ?? [];
+    if (t.length === 0) return want === "walk_in";
+    return t.includes(want);
+  });
+}
 
 export type Product = {
   id: string;

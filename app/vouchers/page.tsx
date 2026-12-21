@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { supabase, storesForChannel } from "@/lib/supabase";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
@@ -110,7 +110,9 @@ export default function FinanceVouchersPage() {
   const [expType, setExpType] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | VoucherKind>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | VoucherStatus>("all");
-  const [storeFilter, setStoreFilter] = useState<"this" | "all">("this");
+  // Several branches at once: an empty set means every one of them.
+  const [storeFilter, setStoreFilter] = useState<string[]>([]);
+  const [storeMenuOpen, setStoreMenuOpen] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
@@ -144,7 +146,7 @@ export default function FinanceVouchersPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kindFilter, statusFilter, storeFilter, from, to, storeId]);
+  }, [kindFilter, statusFilter, storeFilter.join(","), from, to, storeId]);
 
   if (!profile || !hasPermission(profile, "fin-vouchers")) return null;
 
@@ -168,7 +170,7 @@ export default function FinanceVouchersPage() {
     let q = supabase.from("fin_vouchers").select("*").order("voucher_date", { ascending: false }).limit(500);
     if (kindFilter !== "all") q = q.eq("kind", kindFilter);
     if (statusFilter !== "all") q = q.eq("status", statusFilter);
-    if (storeFilter === "this" && storeId) q = q.eq("store_id", storeId);
+    if (storeFilter.length > 0) q = q.in("store_id", storeFilter);
     if (from) q = q.gte("voucher_date", from);
     if (to) q = q.lte("voucher_date", to);
     const { data } = await q;
@@ -202,6 +204,20 @@ export default function FinanceVouchersPage() {
   }, [visible]);
 
   const storeName = (id: string | null) => stores.find((s) => s.id === id)?.name || "-";
+
+  // A walk-in is rung up at a showroom, an online order ships from an online
+  // warehouse, wholesale out of a main one. The channel decides the list, and
+  // when only one store serves it there is nothing to choose.
+  const draftStores =
+    draft && draft.kind === "sale" ? storesForChannel(stores, draft.channel) : stores;
+
+  useEffect(() => {
+    if (!draft || draft.kind !== "sale") return;
+    if (draftStores.length === 0) return;
+    if (draftStores.some((s) => s.id === draft.store_id)) return;
+    patch({ store_id: draftStores[0].id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.channel, draftStores.length]);
 
   const accountLabelOf = (a: FinAccount) => `${a.code} · ${lang === "my" && a.name_my ? a.name_my : a.name}`;
 
@@ -446,14 +462,50 @@ export default function FinanceVouchersPage() {
             <option key={s} value={s}>{t(`fin_status_${s}` as TranslationKey)}</option>
           ))}
         </select>
-        <select
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm"
-          value={storeFilter}
-          onChange={(e) => setStoreFilter(e.target.value as "this" | "all")}
-        >
-          <option value="this">{storeName(storeId)}</option>
-          <option value="all">{t("fin_all")}</option>
-        </select>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setStoreMenuOpen((o) => !o)}
+            className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white min-w-[9rem] text-left"
+          >
+            {storeFilter.length === 0
+              ? t("fin_all")
+              : storeFilter.length === 1
+              ? storeName(storeFilter[0])
+              : `${storeFilter.length} ${t("fin_store")}`}
+          </button>
+          {storeMenuOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setStoreMenuOpen(false)} />
+              <div className="absolute z-20 mt-1 w-56 max-h-72 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg py-1">
+                <button
+                  type="button"
+                  onClick={() => setStoreFilter([])}
+                  className="block w-full px-3 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-50"
+                >
+                  {t("fin_all")}
+                </button>
+                {stores.map((s2) => (
+                  <label
+                    key={s2.id}
+                    className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-slate-50 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={storeFilter.includes(s2.id)}
+                      onChange={(e) =>
+                        setStoreFilter((prev) =>
+                          e.target.checked ? [...prev, s2.id] : prev.filter((x) => x !== s2.id)
+                        )
+                      }
+                    />
+                    {s2.name}
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
         <input
           type="date"
           className="border border-slate-200 rounded-lg px-3 py-2 text-sm"
@@ -576,8 +628,9 @@ export default function FinanceVouchersPage() {
                 <div>
                   <label className="text-xs text-slate-500">{t("fin_store")}</label>
                   <select className={inputCls} value={draft.store_id}
+                    disabled={draftStores.length === 1}
                     onChange={(e) => patch({ store_id: e.target.value })}>
-                    {stores.map((s) => (
+                    {draftStores.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
                   </select>
