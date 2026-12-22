@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { supabase, sellingStores } from "@/lib/supabase";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
@@ -134,9 +134,10 @@ function detailPayments(d: Detail): ReceiptPayment[] {
 export default function FinanceSalesPage() {
   const { stores } = useStore();
 
-  // Nothing is sold out of a warehouse, so it has no place in this filter -
-  // it only makes the list of branches longer to read.
-  const sellingStores = stores.filter((s) => !s.is_warehouse);
+  // Every place something is sold from, which includes the two online
+  // warehouses: the CRM books its orders there, so leaving warehouses out
+  // hid most of the list from its own store filter.
+  const storeOptions = sellingStores(stores);
   const { profile } = useAuth();
   const { t } = useLanguage();
   const router = useRouter();
@@ -568,7 +569,7 @@ export default function FinanceSalesPage() {
           <label className="text-xs text-slate-500">{t("fin_store")}</label>
           <StoreFilter
             className="mt-1"
-            stores={sellingStores}
+            stores={storeOptions}
             value={storeFilter}
             onChange={setStoreFilter}
           />

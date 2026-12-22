@@ -52,6 +52,19 @@ export function storesForChannel(stores: StoreRow[], channel: string): StoreRow[
   });
 }
 
+/** Every store something is actually sold from, whatever its stock role.
+ *  A warehouse is not a shop, but the two ONLINE_* warehouses are where the
+ *  online orders are booked, so leaving warehouses out of a sales filter hid
+ *  most of the sales. What a store sells is the question, not where it keeps
+ *  its boxes. */
+export function sellingStores(stores: StoreRow[]): StoreRow[] {
+  return stores.filter((s) => {
+    if (s.id === "OLD") return false;
+    const t = s.sale_types ?? [];
+    return t.length > 0 ? true : !s.is_warehouse;
+  });
+}
+
 export type Product = {
   id: string;
   name: string;
