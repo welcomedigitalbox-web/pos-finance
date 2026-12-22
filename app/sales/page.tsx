@@ -7,6 +7,7 @@ import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
 import { hasPermission } from "@/app/permissions";
+import StoreFilter from "@/app/store-filter";
 import type { TranslationKey } from "@/app/i18n";
 import { fmtMMK, fmtNum, today, STATUS_COLORS, errorText } from "@/lib/finance";
 
@@ -80,6 +81,20 @@ type CorrectLine = {
 
 type Receipt = SaleRow & { lines: ReceiptLine[] | null; detail: Detail };
 
+// One line of a sale as finance edits it: the figures are held as the typed
+// text so a half-typed number does not jump back to zero under the cursor.
+type EditLine = {
+  id: string;
+  name: string;
+  barcode: string;
+  qty: string;
+  unit_price: string;
+};
+
+type EditMode = "direct" | "adjust";
+
+const PAY_METHODS = ["cash", "kpay", "wave", "bank", "cod", "credit"];
+
 const SALE_TYPES: SaleType[] = ["walk_in", "wholesale", "online_retail", "online_wholesale"];
 const PAY_STATUSES: PayStatus[] = ["paid", "partial", "unpaid"];
 const SOURCES: SaleSource[] = ["pos", "online"];
@@ -134,7 +149,9 @@ export default function FinanceSalesPage() {
 
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
-  const [storeFilter, setStoreFilter] = useState("");
+  // Several branches at once: "the two Yangon shops together" is most of what
+  // anyone actually asks of this list. Empty means every store.
+  const [storeFilter, setStoreFilter] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
@@ -155,6 +172,41 @@ export default function FinanceSalesPage() {
   const [correctReason, setCorrectReason] = useState("");
   const [correcting, setCorrecting] = useState(false);
 
+  // Editing is the other thing entirely: a cashier typed 100,000 for a 50,000
+  // sale, or rang cash through as KPay. Nothing came back over the counter, so
+  // there is nothing to return - the record is simply wrong and has to say the
+  // truth. Which route it takes depends on whether the till is still open:
+  // while it is, the sale itself is fixed and the drawer then counts straight;
+  // once the till has been counted and closed, that figure is already in a
+  // report someone signed, so the difference is posted as a correcting journal
+  // and the original stands. The server decides and says why; finance can
+  // override.
+  const [editRow, setEditRow] = useState<SaleRow | null>(null);
+  const [editLines, setEditLines] = useState<EditLine[]>([]);
+  const [editMethod, setEditMethod] = useState("");
+  const [editDiscType, setEditDiscType] = useState("flat");
+  const [editDiscValue, setEditDiscValue] = useState("0");
+  const [editReceived, setEditReceived] = useState("");
+  const [editMode, setEditMode] = useState<EditMode>("direct");
+  const [editReason, setEditReason] = useState<string | null>(null);
+  const [editNote, setEditNote] = useState("");
+  const [editFee, setEditFee] = useState(0);
+  const [editing, setEditing] = useState(false);
+
+  // What the sale comes to once finance's figures are in: shown next to the
+  // old total so the difference is visible before anything is saved.
+  const editNewTotal = useMemo(() => {
+    const sub = editLines.reduce(
+      (s, l) => s + (Number(l.qty) || 0) * (Number(l.unit_price) || 0),
+      0
+    );
+    const dv = Number(editDiscValue) || 0;
+    const disc = editDiscType === "percent" ? Math.round((sub * dv) / 100) : dv;
+    return Math.max(sub - Math.min(Math.max(disc, 0), sub), 0) + editFee;
+  }, [editLines, editDiscType, editDiscValue, editFee]);
+
+  const canEdit = !!profile && (profile.role === "fin_admin" || profile.role === "fin_manager");
+
   useEffect(() => {
     if (profile && !hasPermission(profile, "fin-sales")) router.replace("/");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -163,7 +215,7 @@ export default function FinanceSalesPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, storeFilter, typeFilter, statusFilter, sourceFilter]);
+  }, [from, to, storeFilter.join(","), typeFilter, statusFilter, sourceFilter]);
 
   async function load() {
     setLoading(true);
@@ -175,7 +227,8 @@ export default function FinanceSalesPage() {
         .lte("sale_date", to)
         .order("sale_at", { ascending: false })
         .limit(500);
-      if (storeFilter) q = q.eq("store_id", storeFilter);
+      if (storeFilter.length === 1) q = q.eq("store_id", storeFilter[0]);
+      else if (storeFilter.length > 1) q = q.in("store_id", storeFilter);
       if (typeFilter) q = q.eq("sale_type", typeFilter);
       if (statusFilter) q = q.eq("payment_status", statusFilter);
       if (sourceFilter) q = q.eq("source", sourceFilter);
@@ -299,6 +352,117 @@ export default function FinanceSalesPage() {
     }
   }
 
+  async function openEdit(r: SaleRow) {
+    setEditing(true);
+    try {
+      if (r.source === "pos") {
+        const { data, error } = await supabase
+          .from("sale_items")
+          .select("id, product_name, qty, unit_price")
+          .eq("sale_id", r.source_id);
+        if (error) throw error;
+        setEditLines(((data as Record<string, unknown>[]) || []).map((i) => ({
+          id: String(i.id),
+          name: String(i.product_name ?? ""),
+          barcode: "",
+          qty: String(i.qty ?? ""),
+          unit_price: String(i.unit_price ?? ""),
+        })));
+        setEditFee(0);
+
+        // The till decides the route, not the calendar.
+        const { data: advice } = await supabase.rpc("fin_sale_edit_advice", {
+          p_sale_id: r.source_id,
+        });
+        const a = (advice || {}) as Record<string, unknown>;
+        setEditMode((a.mode as EditMode) || "direct");
+        setEditReason((a.reason as string) || null);
+      } else {
+        const { data, error } = await supabase
+          .from("msgr_order_items")
+          .select("id, description, barcode, qty, unit_price")
+          .eq("order_id", r.source_id)
+          .order("sort_order");
+        if (error) throw error;
+        setEditLines(((data as Record<string, unknown>[]) || []).map((i) => ({
+          id: String(i.id),
+          name: String(i.description ?? ""),
+          barcode: String(i.barcode ?? ""),
+          qty: String(i.qty ?? ""),
+          unit_price: String(i.unit_price ?? ""),
+        })));
+        // The delivery fee is not edited here but it is part of the total, so
+        // it is carried along rather than quietly dropped.
+        const { data: head } = await supabase
+          .from("msgr_orders")
+          .select("delivery_fee")
+          .eq("id", r.source_id)
+          .maybeSingle();
+        setEditFee(Number((head as Record<string, unknown> | null)?.delivery_fee ?? 0));
+
+        // An order has no till behind it, so it is always fixed in place.
+        setEditMode("direct");
+        setEditReason("online_order");
+      }
+
+      setEditMethod(r.payment_method || "cash");
+      setEditDiscType("flat");
+      setEditDiscValue("0");
+      setEditReceived(String(r.paid_amount ?? ""));
+      setEditNote("");
+      setEditRow(r);
+    } catch (err) {
+      showToast("\u274c " + errorText(err));
+    } finally {
+      setEditing(false);
+    }
+  }
+
+  async function submitEdit() {
+    if (!editRow) return;
+    if (!editNote.trim()) return showToast(t("fin_editNeedNote"));
+
+    const items = editLines.map((l) => ({
+      id: l.id,
+      qty: Number(l.qty) || 0,
+      unit_price: Number(l.unit_price) || 0,
+      ...(editRow.source === "online" && l.barcode ? { barcode: l.barcode } : {}),
+    }));
+
+    setEditing(true);
+    try {
+      const payload: Record<string, unknown> = {
+        note: editNote.trim(),
+        payment_method: editMethod,
+        discount_type: editDiscType === "percent" ? "percent" : "flat",
+        discount_value: Number(editDiscValue) || 0,
+        items,
+      };
+      if (editRow.source === "pos") {
+        payload.sale_id = editRow.source_id;
+        payload.mode = editMode;
+        if (editReceived !== "") payload.amount_received = Number(editReceived) || 0;
+      } else {
+        payload.order_id = editRow.source_id;
+        payload.discount_type = editDiscType === "percent" ? "percent" : "amount";
+        payload.delivery_fee = editFee;
+      }
+
+      const { error } = await supabase.rpc(
+        editRow.source === "pos" ? "fin_edit_pos_sale" : "fin_edit_online_order",
+        { p: payload }
+      );
+      if (error) throw error;
+      showToast(t(editMode === "adjust" ? "fin_editAdjusted" : "fin_editSaved"));
+      setEditRow(null);
+      await load();
+    } catch (err) {
+      showToast("\u274c " + errorText(err));
+    } finally {
+      setEditing(false);
+    }
+  }
+
   async function openCorrection(r: SaleRow) {
     if (r.source !== "pos") return showToast(t("fin_correctPosOnly"));
     setCorrectReason("");
@@ -402,16 +566,12 @@ export default function FinanceSalesPage() {
         </div>
         <div>
           <label className="text-xs text-slate-500">{t("fin_store")}</label>
-          <select
-            className="block border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+          <StoreFilter
+            className="mt-1"
+            stores={sellingStores}
             value={storeFilter}
-            onChange={(e) => setStoreFilter(e.target.value)}
-          >
-            <option value="">{t("fin_all")}</option>
-            {sellingStores.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
+            onChange={setStoreFilter}
+          />
         </div>
         <div>
           <label className="text-xs text-slate-500">{t("fin_saleType")}</label>
@@ -594,6 +754,15 @@ export default function FinanceSalesPage() {
                   >
                     {t("fin_viewReceipt")}
                   </button>
+                  {canEdit && (
+                    <button
+                      onClick={() => openEdit(r)}
+                      disabled={editing}
+                      className="text-slate-700 text-xs font-medium disabled:text-slate-300 ml-3"
+                    >
+                      {t("fin_edit")}
+                    </button>
+                  )}
                   {r.source === "pos" && (
                     <button
                       onClick={() => openCorrection(r)}
@@ -612,6 +781,185 @@ export default function FinanceSalesPage() {
           </tbody>
         </table>
       </div>
+
+      {editRow && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl w-full max-w-2xl p-6 max-h-[90vh] overflow-auto">
+            <h3 className="font-semibold text-lg">{t("fin_editTitle")}</h3>
+            <p className="text-sm text-slate-500 mt-1">
+              {editRow.reference} · {storeName(editRow.store_id)} · {fmtMMK(editRow.total)}
+            </p>
+
+            {/* Which route this edit takes, and why. */}
+            <div
+              className={`mt-3 rounded-lg px-3 py-2 text-sm ${
+                editMode === "adjust"
+                  ? "bg-amber-50 text-amber-800"
+                  : "bg-emerald-50 text-emerald-800"
+              }`}
+            >
+              <div className="font-medium">
+                {t(editMode === "adjust" ? "fin_editModeAdjust" : "fin_editModeDirect")}
+              </div>
+              {editReason && (
+                <div className="text-xs mt-0.5">
+                  {t(`fin_editWhy_${editReason}` as TranslationKey)}
+                </div>
+              )}
+              {editRow.source === "pos" && (
+                <button
+                  type="button"
+                  onClick={() => setEditMode(editMode === "adjust" ? "direct" : "adjust")}
+                  className="text-xs underline mt-1"
+                >
+                  {t(editMode === "adjust" ? "fin_editUseDirect" : "fin_editUseAdjust")}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              <div>
+                <label className="text-xs text-slate-500">{t("fin_paymentMethod")}</label>
+                <select
+                  className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+                  value={editMethod}
+                  onChange={(e) => setEditMethod(e.target.value)}
+                >
+                  {[...new Set([editMethod, ...PAY_METHODS])].filter(Boolean).map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">{t("fin_discount")}</label>
+                <div className="flex gap-2 mt-1">
+                  <select
+                    className="border border-slate-200 rounded-lg px-2 py-2 text-sm"
+                    value={editDiscType}
+                    onChange={(e) => setEditDiscType(e.target.value)}
+                  >
+                    <option value="flat">MMK</option>
+                    <option value="percent">%</option>
+                  </select>
+                  <input
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-right"
+                    value={editDiscValue}
+                    onChange={(e) => setEditDiscValue(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <table className="w-full text-sm mt-4">
+              <thead className="text-xs text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="py-2 text-left">{t("fin_item")}</th>
+                  {editRow.source === "online" && (
+                    <th className="py-2 text-left">{t("fin_barcode")}</th>
+                  )}
+                  <th className="py-2 text-right">{t("fin_qty")}</th>
+                  <th className="py-2 text-right">{t("fin_unitPrice")}</th>
+                  <th className="py-2 text-right">{t("fin_lineTotal")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {editLines.map((l, i) => (
+                  <tr key={l.id} className="border-b border-slate-100">
+                    <td className="py-2 pr-2">{l.name}</td>
+                    {editRow.source === "online" && (
+                      <td className="py-2 pr-2">
+                        <input
+                          className="w-28 border border-slate-200 rounded px-2 py-1 text-sm font-mono"
+                          value={l.barcode}
+                          onChange={(e) => {
+                            const next = [...editLines];
+                            next[i] = { ...next[i], barcode: e.target.value };
+                            setEditLines(next);
+                          }}
+                        />
+                      </td>
+                    )}
+                    <td className="py-2">
+                      <input
+                        className="w-16 border border-slate-200 rounded px-2 py-1 text-sm text-right"
+                        value={l.qty}
+                        onChange={(e) => {
+                          const next = [...editLines];
+                          next[i] = { ...next[i], qty: e.target.value };
+                          setEditLines(next);
+                        }}
+                      />
+                    </td>
+                    <td className="py-2">
+                      <input
+                        className="w-28 border border-slate-200 rounded px-2 py-1 text-sm text-right"
+                        value={l.unit_price}
+                        onChange={(e) => {
+                          const next = [...editLines];
+                          next[i] = { ...next[i], unit_price: e.target.value };
+                          setEditLines(next);
+                        }}
+                      />
+                    </td>
+                    <td className="py-2 text-right text-slate-500">
+                      {fmtNum((Number(l.qty) || 0) * (Number(l.unit_price) || 0))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {editRow.source === "pos" && editMode === "direct" && (
+              <div className="mt-3">
+                <label className="text-xs text-slate-500">{t("fin_amountReceived")}</label>
+                <input
+                  className="block w-40 border border-slate-200 rounded-lg px-3 py-2 text-sm text-right mt-1"
+                  value={editReceived}
+                  onChange={(e) => setEditReceived(e.target.value)}
+                />
+              </div>
+            )}
+
+            <label className="text-sm text-slate-600 mt-4 block">{t("fin_editNote")}</label>
+            <textarea
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+              rows={2}
+              value={editNote}
+              onChange={(e) => setEditNote(e.target.value)}
+            />
+
+            <div className="flex items-center justify-between mt-4">
+              <div className="text-sm">
+                <span className="text-slate-500">{t("fin_newTotal")}: </span>
+                <span className="font-semibold">
+                  {fmtMMK(editNewTotal)}
+                </span>
+                {editNewTotal !== Number(editRow.total) && (
+                  <span className={`ml-2 text-xs ${editNewTotal < Number(editRow.total) ? "text-red-600" : "text-emerald-700"}`}>
+                    {editNewTotal < Number(editRow.total) ? "−" : "+"}
+                    {fmtNum(Math.abs(editNewTotal - Number(editRow.total)))}
+                  </span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setEditRow(null)}
+                  className="px-4 py-2 text-sm rounded-lg border border-slate-200"
+                >
+                  {t("fin_cancel")}
+                </button>
+                <button
+                  onClick={submitEdit}
+                  disabled={editing}
+                  className="px-4 py-2 text-sm rounded-lg bg-slate-900 text-white disabled:bg-slate-300"
+                >
+                  {t("fin_editSubmit")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {correctRow && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
