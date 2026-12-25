@@ -31,6 +31,7 @@ export default function DepositModal({
   const [account, setAccount] = useState("");
   const [staff, setStaff] = useState("");
   const [po, setPo] = useState("");
+  const [orders, setOrders] = useState<{ id: string; po_number: string; order_date: string | null; status: string }[]>([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -47,6 +48,20 @@ export default function DepositModal({
       .then(({ data }) => setStaffNames(((data as { staff: string }[]) || []).map((r) => r.staff)));
     loadOpen();
   }, []);
+
+  // Orders of the chosen supplier, so the deposit can be tied to one.
+  useEffect(() => {
+    setPo("");
+    setOrders([]);
+    if (!supplier) return;
+    supabase
+      .from("purchase_orders")
+      .select("id,po_number,order_date,status")
+      .eq("supplier_id", supplier)
+      .order("order_date", { ascending: false })
+      .limit(50)
+      .then(({ data }) => setOrders((data as typeof orders) || []));
+  }, [supplier]);
 
   async function loadOpen() {
     const { data } = await supabase
@@ -77,7 +92,7 @@ export default function DepositModal({
           store_id: storeId || null,
           account_code: source === "finance" ? account : null,
           staff: source === "staff" ? staff.trim() : null,
-          po_ref: po.trim() || null,
+          po_id: po || null,
           note: note.trim() || null,
         },
       });
@@ -158,8 +173,13 @@ export default function DepositModal({
         )}
 
         <div className="flex gap-3">
-          <input className="w-1/3 border border-slate-200 rounded-lg px-3 py-2 text-sm mb-3" placeholder="PO no. (optional)"
-            value={po} onChange={(e) => setPo(e.target.value)} />
+          <select className="w-1/2 border border-slate-200 rounded-lg px-3 py-2 text-sm mb-3"
+            value={po} onChange={(e) => setPo(e.target.value)}>
+            <option value="">No order yet</option>
+            {orders.map((o) => (
+              <option key={o.id} value={o.id}>{o.po_number} · {o.order_date || ""} · {o.status}</option>
+            ))}
+          </select>
           <input className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm mb-3" placeholder="Note"
             value={note} onChange={(e) => setNote(e.target.value)} />
         </div>

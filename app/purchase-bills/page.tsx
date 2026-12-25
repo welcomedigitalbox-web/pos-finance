@@ -85,7 +85,7 @@ export default function FinancePurchaseBillsPage() {
   const [fromAdvance, setFromAdvance] = useState(false);
   // Deposits already paid to this bill's supplier, waiting for a bill to go against.
   const [deposits, setDeposits] = useState<
-    { id: string; payment_no: string; payment_date: string; unallocated: number; note: string | null }[]
+    { id: string; payment_no: string; payment_date: string; unallocated: number; note: string | null; reference: string | null }[]
   >([]);
   const [depSel, setDepSel] = useState<Record<string, boolean>>({});
   const [showDeposit, setShowDeposit] = useState(false);
@@ -157,7 +157,7 @@ export default function FinancePurchaseBillsPage() {
     if (b.status === "submitted") {
       supabase
         .from("fin_payments")
-        .select("id,payment_no,payment_date,unallocated,note")
+        .select("id,payment_no,payment_date,unallocated,note,reference")
         .eq("direction", "out")
         .eq("party_type", "supplier")
         .eq("party_id", b.supplier_id)
@@ -167,7 +167,14 @@ export default function FinancePurchaseBillsPage() {
         .then(({ data }) => {
           const d = (data as typeof deposits) || [];
           setDeposits(d);
-          setDepSel(Object.fromEntries(d.map((x) => [x.id, true])));
+          // A deposit tied to this bill's order is ticked; one tied to a
+          // different order is left unticked; one tied to nothing is ticked.
+          const mine = (x: (typeof d)[number]) => {
+            const r = x.reference || "";
+            if (!r.includes(":")) return true;
+            return !!b.po_id && r.endsWith(b.po_id);
+          };
+          setDepSel(Object.fromEntries(d.map((x) => [x.id, mine(x)])));
         });
     }
     const [{ data: its }, { data: bill }] = await Promise.all([

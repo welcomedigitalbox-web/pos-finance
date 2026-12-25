@@ -124,12 +124,28 @@ export default function FinancePurchaseOrdersPage() {
       supabase.from("po_documents").select("id,kind,title,file_path,created_at").eq("po_id", po.id),
       supabase.from("po_payment_lines").select("*").eq("po_id", po.id),
     ]);
+    // A deposit paid to the supplier against this order before the bill
+    // arrived counts as paid on it too.
+    const { data: dep } = await supabase
+      .from("fin_payments")
+      .select("id,amount,payment_date,method,note")
+      .eq("reference", "supplier_deposit:" + po.id)
+      .is("voided_at", null);
+    const deposits: Pay[] = (
+      (dep as { id: string; amount: number; payment_date: string; method: string | null; note: string | null }[]) || []
+    ).map((d) => ({
+      id: "dep-" + d.id,
+      amount: d.amount,
+      paid_at: d.payment_date,
+      method: "deposit" + (d.method && d.method !== "deposit" ? " · " + d.method : ""),
+      note: d.note,
+    }));
 
     const lines = (its as Item[]) || [];
     setItems(lines);
     setCharges((ch as Charge[]) || []);
     setDocs((dc as Doc[]) || []);
-    setPays((py as Pay[]) || []);
+    setPays([...((py as Pay[]) || []), ...deposits]);
 
     const ids = Array.from(new Set(lines.map((l) => l.product_id)));
     if (ids.length) {
