@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, fetchAll, sellingStores } from "@/lib/supabase";
 import StoreFilter from "@/app/store-filter";
+import ReceivableCards from "@/app/receivable-cards";
 import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
@@ -121,7 +122,9 @@ export default function FinanceReceivablesPage() {
 
     return rows.filter((r) => {
       if (bucket && r.ageing_bucket !== bucket) return false;
-      if (overdueOnly && Number(r.days_overdue || 0) <= 0) return false;
+      // Overdue means past a due date someone set. An invoice with none is
+      // not late, it is just old - the ageing row below covers that.
+      if (overdueOnly && (!r.due_date || Number(r.days_overdue || 0) <= 0)) return false;
       if (q && !(r.party_name || "").toLowerCase().includes(q) &&
           !r.voucher_no.toLowerCase().includes(q) &&
           !(r.doc_no || "").toLowerCase().includes(q)) return false;
@@ -301,23 +304,10 @@ export default function FinanceReceivablesPage() {
       )}
 
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">{t("fin_arTotal")}</div>
-          <div className="text-lg font-bold mt-1">{fmtMMK(totalOutstanding)}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">{t("fin_overdue")}</div>
-          <div className="text-lg font-bold mt-1 text-orange-600">{fmtMMK(overdueTotal)}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">{t("fin_no")}</div>
-          <div className="text-xl font-bold mt-1">{visible.length}</div>
-        </div>
-      </div>
+      <ReceivableCards storeIds={storeFilter} />
 
       <div className="bg-white border border-slate-200 rounded-xl p-3 mb-5">
-        <div className="text-xs text-slate-500 uppercase mb-2">{t("fin_ageing")}</div>
+        <div className="text-xs text-slate-500 uppercase mb-2">{t("fin_ageing")} <span className="normal-case text-slate-400">({lang === "my" ? "invoice ရက်စွဲကစပြီး" : "days since invoice date"})</span></div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {BUCKETS.map((b) => (
             <div key={b}>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, fetchAll, sellingStores } from "@/lib/supabase";
 import StoreFilter from "@/app/store-filter";
+import ReceivableCards from "@/app/receivable-cards";
 import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
@@ -139,6 +140,9 @@ export default function PaymentsView({ fixedDir }: { fixedDir: "in" | "out" }) {
         .order("id")
         .range(a, b);
       if (dirFilter !== "all") q = q.eq("direction", dirFilter);
+      // Received is for receivables. A till sale was paid on the spot and
+      // never was one, so its receipt belongs to Sales and the Cashbook.
+      if (fixedDir === "in") q = q.or("reference.is.null,reference.not.like.pos_sale:*");
       if (storeFilter.length === 1) q = q.eq("store_id", storeFilter[0]);
       else if (storeFilter.length > 1) q = q.in("store_id", storeFilter);
       if (from) q = q.gte("payment_date", from);
@@ -406,23 +410,20 @@ export default function PaymentsView({ fixedDir }: { fixedDir: "in" | "out" }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-        {fixedDir === "in" ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-3">
-            <div className="text-xs text-slate-500 uppercase">{t("fin_moneyIn")}</div>
-            <div className="text-lg font-bold mt-1 text-green-600">{fmtMMK(totalIn)}</div>
-          </div>
-        ) : (
+      {fixedDir === "in" ? (
+        <ReceivableCards storeIds={storeFilter} />
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
           <div className="bg-white border border-slate-200 rounded-xl p-3">
             <div className="text-xs text-slate-500 uppercase">{t("fin_moneyOut")}</div>
             <div className="text-lg font-bold mt-1 text-red-600">{fmtMMK(totalOut)}</div>
           </div>
-        )}
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">{t("fin_unallocated")}</div>
-          <div className="text-lg font-bold mt-1 text-orange-600">{fmtMMK(totalUnallocated)}</div>
+          <div className="bg-white border border-slate-200 rounded-xl p-3">
+            <div className="text-xs text-slate-500 uppercase">{t("fin_unallocated")}</div>
+            <div className="text-lg font-bold mt-1 text-orange-600">{fmtMMK(totalUnallocated)}</div>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="flex flex-wrap gap-2 mb-3">
         <StoreFilter stores={fixedDir === "out" ? stores : sellingStores(stores)} value={storeFilter} onChange={setStoreFilter} />
