@@ -84,11 +84,44 @@ type Receipt = SaleRow & { lines: ReceiptLine[] | null; detail: Detail };
 // One line of a sale as finance edits it: the figures are held as the typed
 // text so a half-typed number does not jump back to zero under the cursor.
 type EditLine = {
-  id: string;
+  id: string; // "" for a line added in the panel
+  key: string;
   name: string;
   barcode: string;
   qty: string;
   unit_price: string;
+  product_id: string;
+  variant_id: string;
+};
+
+type EditHead = {
+  customer_name: string;
+  customer_id: string;
+  phone: string;
+  address: string;
+  date: string;
+  salesperson_id: string;
+  shop_id: string;
+  store_id: string;
+};
+
+type ProductHit = {
+  product_id: string;
+  variant_id: string;
+  name: string;
+  barcode: string;
+  price: number;
+};
+
+type EditOptions = {
+  shops: { id: string; name: string }[];
+  sales_people: { id: string; name: string; shop_id: string | null }[];
+  reps: { id: string; name: string; store_id: string }[];
+};
+
+const EMPTY_HEAD: EditHead = {
+  customer_name: "", customer_id: "", phone: "", address: "",
+  date: "", salesperson_id: "", shop_id: "", store_id: "",
 };
 
 type EditMode = "direct" | "adjust";
@@ -210,6 +243,15 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   const [editNote, setEditNote] = useState("");
   const [editFee, setEditFee] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [editHead, setEditHead] = useState<EditHead>(EMPTY_HEAD);
+  const [editVat, setEditVat] = useState("0");
+  const [editOpts, setEditOpts] = useState<EditOptions>({ shops: [], sales_people: [], reps: [] });
+  // Which line the product search is choosing for: a line number, "new", or none.
+  const [pickFor, setPickFor] = useState<number | "new" | null>(null);
+  const [productQuery, setProductQuery] = useState("");
+  const [productHits, setProductHits] = useState<ProductHit[]>([]);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerHits, setCustomerHits] = useState<{ id: string; name: string; phone: string | null }[]>([]);
 
   // What the sale comes to once finance's figures are in: shown next to the
   // old total so the difference is visible before anything is saved.
@@ -220,8 +262,87 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
     );
     const dv = Number(editDiscValue) || 0;
     const disc = editDiscType === "percent" ? Math.round((sub * dv) / 100) : dv;
-    return Math.max(sub - Math.min(Math.max(disc, 0), sub), 0) + editFee;
-  }, [editLines, editDiscType, editDiscValue, editFee]);
+    const net = Math.max(sub - Math.min(Math.max(disc, 0), sub), 0);
+    const vat = Math.round((net * (Number(editVat) || 0)) / 100);
+    return net + vat + editFee;
+  }, [editLines, editDiscType, editDiscValue, editFee, editVat]);
+
+  // Product search: by name, product code or variant code.
+  useEffect(() => {
+    if (pickFor === null) return;
+    const q = productQuery.trim();
+    if (q.length < 2) {
+      setProductHits([]);
+      return;
+    }
+    const h = setTimeout(async () => {
+      const like = `%${q.replace(/[%,()]/g, " ")}%`;
+      const [byProduct, byVariant] = await Promise.all([
+        supabase.from("products").select("id, name, sku, price")
+          .eq("is_active", true).or(`name.ilike.${like},sku.ilike.${like}`).limit(15),
+        supabase.from("product_variants")
+          .select("id, product_id, variant_name, sku, price_override, products(name, price, is_active)")
+          .eq("is_active", true).or(`sku.ilike.${like},variant_name.ilike.${like}`).limit(15),
+      ]);
+      const hits: ProductHit[] = [];
+      for (const r of (byVariant.data as unknown as Record<string, unknown>[]) || []) {
+        const pr = r.products as { name: string; price: number; is_active: boolean } | null;
+        if (!pr || !pr.is_active) continue;
+        hits.push({
+          product_id: String(r.product_id),
+          variant_id: String(r.id),
+          name: `${pr.name}${r.variant_name ? " - " + r.variant_name : ""}`,
+          barcode: String(r.sku ?? ""),
+          price: Number(r.price_override ?? pr.price ?? 0),
+        });
+      }
+      for (const r of (byProduct.data as Record<string, unknown>[]) || []) {
+        if (hits.some((x) => x.product_id === String(r.id) && !x.variant_id)) continue;
+        hits.push({
+          product_id: String(r.id),
+          variant_id: "",
+          name: String(r.name),
+          barcode: String(r.sku ?? ""),
+          price: Number(r.price ?? 0),
+        });
+      }
+      setProductHits(hits.slice(0, 20));
+    }, 250);
+    return () => clearTimeout(h);
+  }, [productQuery, pickFor]);
+
+  useEffect(() => {
+    const q = customerQuery.trim();
+    if (q.length < 2) {
+      setCustomerHits([]);
+      return;
+    }
+    const h = setTimeout(async () => {
+      const like = `%${q.replace(/[%,()]/g, " ")}%`;
+      const { data } = await supabase.from("customers").select("id, name, phone")
+        .or(`name.ilike.${like},phone.ilike.${like}`).limit(10);
+      setCustomerHits((data as { id: string; name: string; phone: string | null }[]) || []);
+    }, 250);
+    return () => clearTimeout(h);
+  }, [customerQuery]);
+
+  function pickProduct(h: ProductHit) {
+    const line = (qty: string, price: string, id: string, key: string): EditLine => ({
+      id, key, name: h.name, barcode: h.barcode, qty, unit_price: price,
+      product_id: h.product_id, variant_id: h.variant_id,
+    });
+    if (pickFor === "new") {
+      setEditLines([...editLines, line("1", String(h.price || 0), "", `n${Date.now()}`)]);
+    } else if (typeof pickFor === "number") {
+      const next = [...editLines];
+      const old = next[pickFor];
+      next[pickFor] = line(old.qty, String(h.price || Number(old.unit_price) || 0), old.id, old.key);
+      setEditLines(next);
+    }
+    setPickFor(null);
+    setProductQuery("");
+    setProductHits([]);
+  }
 
   const canEdit = !!profile && (profile.role === "fin_admin" || profile.role === "fin_manager");
 
@@ -384,20 +505,51 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   async function openEdit(r: SaleRow) {
     setEditing(true);
     try {
+      const { data: opts } = await supabase.rpc("fin_edit_options");
+      if (opts) setEditOpts(opts as EditOptions);
+
+      let head: EditHead = { ...EMPTY_HEAD };
+      let discType = "flat";
+      let discValue = "0";
+      setEditVat("0");
+      setPickFor(null);
+      setCustomerQuery("");
       if (r.source === "pos") {
         const { data, error } = await supabase
           .from("sale_items")
-          .select("id, product_name, qty, unit_price")
-          .eq("sale_id", r.source_id);
+          .select("id, product_id, variant_id, product_name, qty, unit_price")
+          .eq("sale_id", r.source_id)
+          .order("created_at");
         if (error) throw error;
         setEditLines(((data as Record<string, unknown>[]) || []).map((i) => ({
           id: String(i.id),
+          key: String(i.id),
           name: String(i.product_name ?? ""),
           barcode: "",
           qty: String(i.qty ?? ""),
           unit_price: String(i.unit_price ?? ""),
+          product_id: String(i.product_id ?? ""),
+          variant_id: String(i.variant_id ?? ""),
         })));
         setEditFee(0);
+
+        const { data: sh } = await supabase
+          .from("sales")
+          .select("customer_id, customer_name, delivery_address, sale_rep_id, store_id, discount_type, discount_value, vat_percent")
+          .eq("id", r.source_id)
+          .maybeSingle();
+        const x = (sh || {}) as Record<string, unknown>;
+        head = {
+          ...head,
+          customer_id: String(x.customer_id ?? ""),
+          customer_name: String(x.customer_name ?? ""),
+          address: String(x.delivery_address ?? ""),
+          salesperson_id: String(x.sale_rep_id ?? ""),
+          store_id: String(x.store_id ?? r.store_id ?? ""),
+        };
+        discType = x.discount_type === "percent" ? "percent" : "flat";
+        discValue = String(x.discount_value ?? 0);
+        setEditVat(String(x.vat_percent ?? 0));
 
         // The till decides the route, not the calendar.
         const { data: advice } = await supabase.rpc("fin_sale_edit_advice", {
@@ -409,34 +561,45 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
       } else {
         const { data, error } = await supabase
           .from("msgr_order_items")
-          .select("id, description, barcode, qty, unit_price")
+          .select("id, description, barcode, qty, unit_price, product_id, variant_id")
           .eq("order_id", r.source_id)
           .order("sort_order");
         if (error) throw error;
         setEditLines(((data as Record<string, unknown>[]) || []).map((i) => ({
           id: String(i.id),
+          key: String(i.id),
           name: String(i.description ?? ""),
           barcode: String(i.barcode ?? ""),
           qty: String(i.qty ?? ""),
           unit_price: String(i.unit_price ?? ""),
+          product_id: String(i.product_id ?? ""),
+          variant_id: String(i.variant_id ?? ""),
         })));
-        // The delivery fee is not edited here but it is part of the total, so
-        // it is carried along rather than quietly dropped.
-        const { data: head } = await supabase
-          .from("msgr_orders")
-          .select("delivery_fee")
-          .eq("id", r.source_id)
-          .maybeSingle();
-        setEditFee(Number((head as Record<string, unknown> | null)?.delivery_fee ?? 0));
+        const { data: hd } = await supabase.rpc("fin_online_order_head", { p_order_id: r.source_id });
+        const o = (hd || {}) as Record<string, unknown>;
+        setEditFee(Number(o.delivery_fee ?? 0));
+        head = {
+          ...head,
+          customer_name: String(o.customer_name ?? ""),
+          customer_id: String(o.customer_id ?? ""),
+          phone: String(o.phone ?? ""),
+          address: String(o.delivery_address ?? ""),
+          date: String(o.order_date ?? ""),
+          salesperson_id: String(o.sales_person_id ?? ""),
+          shop_id: String(o.shop_id ?? ""),
+        };
+        discType = o.discount_type === "percent" ? "percent" : "flat";
+        discValue = String(o.discount_value ?? 0);
 
         // An order has no till behind it, so it is always fixed in place.
         setEditMode("direct");
         setEditReason("online_order");
       }
 
+      setEditHead(head);
       setEditMethod(r.payment_method || "cash");
-      setEditDiscType("flat");
-      setEditDiscValue("0");
+      setEditDiscType(discType);
+      setEditDiscValue(discValue);
       setEditReceived(String(r.paid_amount ?? ""));
       setEditNote("");
       setEditRow(r);
@@ -450,37 +613,60 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   async function submitEdit() {
     if (!editRow) return;
     if (!editNote.trim()) return showToast(t("fin_editNeedNote"));
-
-    const items = editLines.map((l) => ({
-      id: l.id,
-      qty: Number(l.qty) || 0,
-      unit_price: Number(l.unit_price) || 0,
-      ...(editRow.source === "online" && l.barcode ? { barcode: l.barcode } : {}),
-    }));
+    const isPos = editRow.source === "pos";
+    if (editLines.filter((l) => Number(l.qty) > 0).length === 0) {
+      return showToast(t("fin_editNeedLine"));
+    }
 
     setEditing(true);
     try {
       const payload: Record<string, unknown> = {
+        source: editRow.source,
+        id: editRow.source_id,
         note: editNote.trim(),
+        mode: editMode,
         payment_method: editMethod,
-        discount_type: editDiscType === "percent" ? "percent" : "flat",
+        discount_type: editDiscType === "percent" ? "percent" : isPos ? "flat" : "amount",
         discount_value: Number(editDiscValue) || 0,
-        items,
       };
-      if (editRow.source === "pos") {
-        payload.sale_id = editRow.source_id;
-        payload.mode = editMode;
+      const h = editHead;
+      const header: Record<string, unknown> = {
+        customer_name: h.customer_name,
+        delivery_address: h.address,
+      };
+      if (h.customer_id) header.customer_id = h.customer_id;
+      if (isPos) {
+        if (h.salesperson_id) header.sale_rep_id = h.salesperson_id;
+        if (editMode === "direct" && h.store_id) header.store_id = h.store_id;
+        if (editMode === "direct") payload.vat_percent = Number(editVat) || 0;
         if (editReceived !== "") payload.amount_received = Number(editReceived) || 0;
       } else {
-        payload.order_id = editRow.source_id;
-        payload.discount_type = editDiscType === "percent" ? "percent" : "amount";
+        header.phone = h.phone;
+        if (h.date) header.order_date = h.date;
+        if (h.salesperson_id) header.sales_person_id = h.salesperson_id;
+        if (h.shop_id) header.shop_id = h.shop_id;
         payload.delivery_fee = editFee;
       }
+      payload.header = header;
 
-      const { error } = await supabase.rpc(
-        editRow.source === "pos" ? "fin_edit_pos_sale" : "fin_edit_online_order",
-        { p: payload }
-      );
+      const lines = editLines.map((l) => ({
+        id: l.id || null,
+        name: l.name,
+        barcode: l.barcode,
+        product_id: l.product_id || null,
+        variant_id: l.variant_id || null,
+        qty: Number(l.qty) || 0,
+        unit_price: Number(l.unit_price) || 0,
+      }));
+      if (isPos && editMode === "adjust") {
+        payload.items = lines.filter((l) => l.id).map((l) => ({
+          id: l.id, qty: l.qty, unit_price: l.unit_price,
+        }));
+      } else {
+        payload.lines = lines;
+      }
+
+      const { error } = await supabase.rpc("fin_edit_invoice", { p: payload });
       if (error) throw error;
       showToast(t(editMode === "adjust" ? "fin_editAdjusted" : "fin_editSaved"));
       setEditRow(null);
@@ -851,7 +1037,115 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
               )}
             </div>
 
+            {/* Who and where */}
             <div className="grid grid-cols-2 gap-3 mt-4">
+              <div className="col-span-2 relative">
+                <label className="text-xs text-slate-500">{t("fin_editCustomer")}</label>
+                <input
+                  className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+                  value={editHead.customer_name}
+                  onChange={(e) => {
+                    setEditHead({ ...editHead, customer_name: e.target.value });
+                    setCustomerQuery(e.target.value);
+                  }}
+                  placeholder={t("fin_searchCustomer")}
+                />
+                {customerHits.length > 0 && customerQuery.trim().length >= 2 && (
+                  <div className="absolute z-10 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow mt-1 max-h-48 overflow-auto">
+                    {customerHits.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-50"
+                        onClick={() => {
+                          setEditHead({ ...editHead, customer_id: c.id, customer_name: c.name, phone: c.phone || editHead.phone });
+                          setCustomerQuery("");
+                          setCustomerHits([]);
+                        }}
+                      >
+                        {c.name} <span className="text-xs text-slate-400">{c.phone || ""}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {editRow.source === "online" && (
+                <div>
+                  <label className="text-xs text-slate-500">{t("fin_editPhone")}</label>
+                  <input
+                    className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+                    value={editHead.phone}
+                    onChange={(e) => setEditHead({ ...editHead, phone: e.target.value })}
+                  />
+                </div>
+              )}
+              {editRow.source === "online" && (
+                <div>
+                  <label className="text-xs text-slate-500">{t("fin_editDate")}</label>
+                  <input
+                    type="date"
+                    className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+                    value={editHead.date}
+                    onChange={(e) => setEditHead({ ...editHead, date: e.target.value })}
+                  />
+                </div>
+              )}
+              <div className="col-span-2">
+                <label className="text-xs text-slate-500">{t("fin_editAddress")}</label>
+                <input
+                  className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+                  value={editHead.address}
+                  onChange={(e) => setEditHead({ ...editHead, address: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">{t("fin_editSalesman")}</label>
+                <select
+                  className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+                  value={editHead.salesperson_id}
+                  onChange={(e) => setEditHead({ ...editHead, salesperson_id: e.target.value })}
+                >
+                  <option value="">-</option>
+                  {(editRow.source === "pos"
+                    ? editOpts.reps.map((x) => ({ id: x.id, name: x.name }))
+                    : editOpts.sales_people.map((x) => ({ id: x.id, name: x.name }))
+                  ).map((x) => (
+                    <option key={x.id} value={x.id}>{x.name}</option>
+                  ))}
+                </select>
+              </div>
+              {editRow.source === "pos" ? (
+                <div>
+                  <label className="text-xs text-slate-500">{t("fin_editShowroom")}</label>
+                  <select
+                    className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1 disabled:bg-slate-50"
+                    value={editHead.store_id}
+                    disabled={editMode === "adjust"}
+                    onChange={(e) => setEditHead({ ...editHead, store_id: e.target.value })}
+                  >
+                    {storeOptions.map((st) => (
+                      <option key={st.id} value={st.id}>{st.name}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs text-slate-500">{t("fin_editShop")}</label>
+                  <select
+                    className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
+                    value={editHead.shop_id}
+                    onChange={(e) => setEditHead({ ...editHead, shop_id: e.target.value })}
+                  >
+                    {editOpts.shops.map((x) => (
+                      <option key={x.id} value={x.id}>{x.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Money */}
+            <div className={`grid ${editRow.source === "pos" && editMode === "direct" ? "grid-cols-3" : "grid-cols-2"} gap-3 mt-3`}>
               <div>
                 <label className="text-xs text-slate-500">{t("fin_paymentMethod")}</label>
                 <select
@@ -882,8 +1176,19 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
                   />
                 </div>
               </div>
+              {editRow.source === "pos" && editMode === "direct" && (
+                <div>
+                  <label className="text-xs text-slate-500">{t("fin_editTax")}</label>
+                  <input
+                    className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-right mt-1"
+                    value={editVat}
+                    onChange={(e) => setEditVat(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
 
+            {/* Lines */}
             <table className="w-full text-sm mt-4">
               <thead className="text-xs text-slate-500 border-b border-slate-200">
                 <tr>
@@ -894,12 +1199,24 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
                   <th className="py-2 text-right">{t("fin_qty")}</th>
                   <th className="py-2 text-right">{t("fin_unitPrice")}</th>
                   <th className="py-2 text-right">{t("fin_lineTotal")}</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {editLines.map((l, i) => (
-                  <tr key={l.id} className="border-b border-slate-100">
-                    <td className="py-2 pr-2">{l.name}</td>
+                  <tr key={l.key} className="border-b border-slate-100">
+                    <td className="py-2 pr-2">
+                      <div>{l.name}</div>
+                      {editMode === "direct" && (
+                        <button
+                          type="button"
+                          className="text-xs text-blue-600 hover:underline"
+                          onClick={() => { setPickFor(pickFor === i ? null : i); setProductQuery(""); setProductHits([]); }}
+                        >
+                          {t("fin_changeProduct")}
+                        </button>
+                      )}
+                    </td>
                     {editRow.source === "online" && (
                       <td className="py-2 pr-2">
                         <input
@@ -938,10 +1255,67 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
                     <td className="py-2 text-right text-slate-500">
                       {fmtNum((Number(l.qty) || 0) * (Number(l.unit_price) || 0))}
                     </td>
+                    <td className="py-2 pl-2 text-right">
+                      {editMode === "direct" && editLines.length > 1 && (
+                        <button
+                          type="button"
+                          title={t("fin_removeLine")}
+                          className="text-red-500 hover:text-red-700"
+                          onClick={() => setEditLines(editLines.filter((_, j) => j !== i))}
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+
+            {editMode === "direct" && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  className="text-sm text-blue-600 hover:underline"
+                  onClick={() => { setPickFor(pickFor === "new" ? null : "new"); setProductQuery(""); setProductHits([]); }}
+                >
+                  + {t("fin_addProduct")}
+                </button>
+                {pickFor !== null && (
+                  <div className="mt-2 border border-slate-200 rounded-lg p-2 bg-slate-50">
+                    <input
+                      autoFocus
+                      className="block w-full border border-slate-200 rounded px-3 py-2 text-sm bg-white"
+                      placeholder={t("fin_searchProduct")}
+                      value={productQuery}
+                      onChange={(e) => setProductQuery(e.target.value)}
+                    />
+                    <div className="max-h-48 overflow-auto mt-1">
+                      {productHits.map((h) => (
+                        <button
+                          key={h.product_id + h.variant_id}
+                          type="button"
+                          className="flex w-full justify-between gap-3 text-left px-2 py-1.5 text-sm hover:bg-white rounded"
+                          onClick={() => pickProduct(h)}
+                        >
+                          <span>{h.name} <span className="text-xs text-slate-400 font-mono">{h.barcode}</span></span>
+                          <span className="text-slate-500">{fmtNum(h.price)}</span>
+                        </button>
+                      ))}
+                      {productQuery.trim().length >= 2 && productHits.length === 0 && (
+                        <div className="text-xs text-slate-400 px-2 py-2">{t("fin_empty")}</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+            {editRow.source === "pos" && editMode === "direct" && (
+              <p className="text-xs text-amber-700 mt-2">{t("fin_editNoStock")}</p>
+            )}
+            {editRow.source === "online" && (
+              <p className="text-xs text-slate-400 mt-2">{t("fin_editNoTaxOnline")}</p>
+            )}
 
             {editRow.source === "pos" && editMode === "direct" && (
               <div className="mt-3">
