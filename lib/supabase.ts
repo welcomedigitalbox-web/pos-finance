@@ -65,6 +65,18 @@ export function sellingStores(stores: StoreRow[]): StoreRow[] {
   });
 }
 
+/** Stores that serve wholesale and nothing else. To anyone reading a report
+ *  these are one thing - "Wholesale" - however many warehouses it leaves
+ *  from, so the filters fold them into a single line. */
+export function wholesaleOnlyIds(stores: StoreRow[]): string[] {
+  return stores
+    .filter((s) => {
+      const t = s.sale_types ?? [];
+      return t.length > 0 && t.every((x) => x === "wholesale");
+    })
+    .map((s) => s.id);
+}
+
 export type Product = {
   id: string;
   name: string;

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, storesForChannel } from "@/lib/supabase";
+import StoreFilter from "@/app/store-filter";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
@@ -112,7 +113,6 @@ export default function FinanceVouchersPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | VoucherStatus>("all");
   // Several branches at once: an empty set means every one of them.
   const [storeFilter, setStoreFilter] = useState<string[]>([]);
-  const [storeMenuOpen, setStoreMenuOpen] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
@@ -462,50 +462,7 @@ export default function FinanceVouchersPage() {
             <option key={s} value={s}>{t(`fin_status_${s}` as TranslationKey)}</option>
           ))}
         </select>
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setStoreMenuOpen((o) => !o)}
-            className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white min-w-[9rem] text-left"
-          >
-            {storeFilter.length === 0
-              ? t("fin_all")
-              : storeFilter.length === 1
-              ? storeName(storeFilter[0])
-              : `${storeFilter.length} ${t("fin_store")}`}
-          </button>
-          {storeMenuOpen && (
-            <>
-              <div className="fixed inset-0 z-10" onClick={() => setStoreMenuOpen(false)} />
-              <div className="absolute z-20 mt-1 w-56 max-h-72 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg py-1">
-                <button
-                  type="button"
-                  onClick={() => setStoreFilter([])}
-                  className="block w-full px-3 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-50"
-                >
-                  {t("fin_all")}
-                </button>
-                {stores.map((s2) => (
-                  <label
-                    key={s2.id}
-                    className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-slate-50 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={storeFilter.includes(s2.id)}
-                      onChange={(e) =>
-                        setStoreFilter((prev) =>
-                          e.target.checked ? [...prev, s2.id] : prev.filter((x) => x !== s2.id)
-                        )
-                      }
-                    />
-                    {s2.name}
-                  </label>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+        <StoreFilter stores={stores} value={storeFilter} onChange={setStoreFilter} />
         <input
           type="date"
           className="border border-slate-200 rounded-lg px-3 py-2 text-sm"

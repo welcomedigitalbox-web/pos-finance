@@ -5,10 +5,17 @@
 // A single-choice dropdown answers "how did BAK do" but never "how did the
 // two Yangon shops do together", which is most of what anyone asks. Ticking
 // nothing means every store, so the plain case still takes no clicks.
+//
+// Wholesale is one thing to the people reading this list, not two. It happens
+// to leave from two main warehouses, but "MDY-WH" and "YGN-WH" mean nothing
+// to someone asking how wholesale did, so every store that serves wholesale
+// and nothing else is folded into a single "Wholesale" line. Ticking it ticks
+// them all.
 
 import { useState } from "react";
 import { useLanguage } from "./language-context";
 import type { StoreRow } from "@/lib/supabase";
+import { wholesaleOnlyIds } from "@/lib/supabase";
 
 export default function StoreFilter({
   stores,
@@ -24,12 +31,29 @@ export default function StoreFilter({
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
 
+  const wholesaleIds = wholesaleOnlyIds(stores);
+  const wholesaleOn =
+    wholesaleIds.length > 0 && wholesaleIds.every((id) => value.includes(id));
+  const plain = stores.filter((s) => !wholesaleIds.includes(s.id));
+
+  // Count the Wholesale line as one choice, however many stores sit behind it.
+  const choices =
+    value.filter((id) => !wholesaleIds.includes(id)).length + (wholesaleOn ? 1 : 0);
+  const onlyPlain = value.find((id) => !wholesaleIds.includes(id));
+
   const label =
     value.length === 0
       ? t("fin_all")
-      : value.length === 1
-      ? stores.find((s) => s.id === value[0])?.name || value[0]
-      : `${value.length} ${t("fin_store")}`;
+      : choices === 1 && wholesaleOn && value.length === wholesaleIds.length
+      ? t("fin_type_wholesale")
+      : choices === 1 && onlyPlain
+      ? stores.find((s) => s.id === onlyPlain)?.name || onlyPlain
+      : `${choices} ${t("fin_store")}`;
+
+  function toggleWholesale(on: boolean) {
+    const rest = value.filter((id) => !wholesaleIds.includes(id));
+    onChange(on ? [...rest, ...wholesaleIds] : rest);
+  }
 
   return (
     <div className={`relative ${className}`}>
@@ -52,7 +76,7 @@ export default function StoreFilter({
             >
               {t("fin_all")}
             </button>
-            {stores.map((s) => (
+            {plain.map((s) => (
               <label
                 key={s.id}
                 className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-slate-50 cursor-pointer"
@@ -71,6 +95,16 @@ export default function StoreFilter({
                 {s.name}
               </label>
             ))}
+            {wholesaleIds.length > 0 && (
+              <label className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={wholesaleOn}
+                  onChange={(e) => toggleWholesale(e.target.checked)}
+                />
+                {t("fin_type_wholesale")}
+              </label>
+            )}
           </div>
         </>
       )}
