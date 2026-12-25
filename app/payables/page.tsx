@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
@@ -19,7 +20,6 @@ import {
 } from "@/lib/finance";
 
 const BUCKETS = ["current", "1-30", "31-60", "61-90", "90+"];
-const METHODS = ["cash", "bank", "kpay", "wave", "cheque", "transfer", "other"];
 
 export default function FinancePayablesPage() {
   const { stores } = useStore();
@@ -44,6 +44,23 @@ export default function FinancePayablesPage() {
   const [discount, setDiscount] = useState("");
   const [accountId, setAccountId] = useState("");
   const [method, setMethod] = useState("cash");
+  // Account and method are one fact: choosing either fills in the other.
+  const { methods, methodForAccount, accountForMethod } = useMethodMap();
+  function pickAccount(id: string) {
+    setAccountId(id);
+    const m = methodForAccount(id);
+    if (m) return setMethod(m);
+    // An account the ledger has no wallet name for is plain cash or bank.
+    const acc = accounts.find((a) => a.id === id);
+    if (acc?.is_cash) setMethod("cash");
+    else if (acc?.is_bank) setMethod("bank");
+  }
+  function pickMethod(m: string) {
+    setMethod(m);
+    const a = accountForMethod(m);
+    if (a) setAccountId(a);
+  }
+
 
   useEffect(() => {
     if (profile && !hasPermission(profile, "fin-payables")) router.replace("/");
@@ -348,7 +365,7 @@ export default function FinancePayablesPage() {
             <select
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1 mb-3"
               value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
+              onChange={(e) => pickAccount(e.target.value)}
             >
               <option value="">-</option>
               {cashBankAccounts.map((a) => (
@@ -360,9 +377,9 @@ export default function FinancePayablesPage() {
             <select
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1 mb-4"
               value={method}
-              onChange={(e) => setMethod(e.target.value)}
+              onChange={(e) => pickMethod(e.target.value)}
             >
-              {METHODS.map((m) => (
+              {methods.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>

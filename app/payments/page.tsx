@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
@@ -53,7 +54,6 @@ type AllocationRow = {
 // user is putting against it right now.
 type AllocDraft = { voucher: Ageing; amount: string; discount: string };
 
-const METHODS = ["cash", "bank", "kpay", "wave", "cheque", "transfer", "other"];
 
 export default function FinancePaymentsPage() {
   const { storeId, stores } = useStore();
@@ -85,6 +85,23 @@ export default function FinancePaymentsPage() {
   const [partyName, setPartyName] = useState("");
   const [method, setMethod] = useState("cash");
   const [accountId, setAccountId] = useState("");
+  // Account and method are one fact: choosing either fills in the other.
+  const { methods, methodForAccount, accountForMethod } = useMethodMap();
+  function pickAccount(id: string) {
+    setAccountId(id);
+    const m = methodForAccount(id);
+    if (m) return setMethod(m);
+    // An account the ledger has no wallet name for is plain cash or bank.
+    const acc = accounts.find((a) => a.id === id);
+    if (acc?.is_cash) setMethod("cash");
+    else if (acc?.is_bank) setMethod("bank");
+  }
+  function pickMethod(m: string) {
+    setMethod(m);
+    const a = accountForMethod(m);
+    if (a) setAccountId(a);
+  }
+
   const [amount, setAmount] = useState("");
   const [discount, setDiscount] = useState("");
   const [reference, setReference] = useState("");
@@ -626,9 +643,9 @@ export default function FinancePaymentsPage() {
                 <select
                   className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
                   value={method}
-                  onChange={(e) => setMethod(e.target.value)}
+                  onChange={(e) => pickMethod(e.target.value)}
                 >
-                  {METHODS.map((m) => (
+                  {methods.map((m) => (
                     <option key={m} value={m}>{m}</option>
                   ))}
                 </select>
@@ -686,7 +703,7 @@ export default function FinancePaymentsPage() {
                 <select
                   className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
                   value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
+                  onChange={(e) => pickAccount(e.target.value)}
                 >
                   <option value="">-</option>
                   {cashBankAccounts.map((a) => (
