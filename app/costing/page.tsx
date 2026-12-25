@@ -141,7 +141,7 @@ export default function FinanceCostingPage() {
     }`;
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl">
+    <div className="py-4">
       <h1 className="text-xl font-semibold">Costing</h1>
       <p className="text-sm text-slate-500 mt-0.5 mb-4">
         What the stock is worth, and what selling it earned. The same figures
