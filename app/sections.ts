@@ -60,7 +60,7 @@ export const SECTIONS: Section[] = [
     labelKey: "sec_receivable",
     tabs: [
       { key: "fin-receivables", href: "/receivables", labelKey: "nav_finReceivables" },
-      { key: "fin-payments", href: "/payments", labelKey: "nav_finPayments" },
+      { key: "fin-payments", href: "/payments", labelKey: "fin_receivedTitle" },
       { key: "fin-receivables", href: "/courier-match", labelKey: "fin_courierMatch", hidden: true },
     ],
   },
@@ -78,6 +78,7 @@ export const SECTIONS: Section[] = [
     labelKey: "sec_payable",
     tabs: [
       { key: "fin-payables", href: "/payables", labelKey: "nav_finPayables" },
+      { key: "fin-payments", href: "/payments/out", labelKey: "fin_paidTitle" },
       { key: "fin-suppliers", href: "/suppliers", labelKey: "nav_finSuppliers" },
     ],
   },
