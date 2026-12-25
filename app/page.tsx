@@ -31,11 +31,10 @@ type Dash = {
   pivot: { store: string; channel: string; amount: number }[];
 };
 
-type QuickLink = { key: PageKey; href: string; labelKey: "nav_finSales" | "nav_finVouchers" | "nav_finPayments" | "nav_finReceivables" | "nav_finPayables" };
+type QuickLink = { key: PageKey; href: string; labelKey: "nav_finSales" | "nav_finPayments" | "nav_finReceivables" | "nav_finPayables" };
 
 const QUICK_LINKS: QuickLink[] = [
   { key: "fin-sales", href: "/sales", labelKey: "nav_finSales" },
-  { key: "fin-vouchers", href: "/vouchers", labelKey: "nav_finVouchers" },
   { key: "fin-payments", href: "/payments", labelKey: "nav_finPayments" },
   { key: "fin-receivables", href: "/receivables", labelKey: "nav_finReceivables" },
   { key: "fin-payables", href: "/payables", labelKey: "nav_finPayables" },

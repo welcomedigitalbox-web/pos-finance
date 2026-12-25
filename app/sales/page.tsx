@@ -95,7 +95,16 @@ type EditMode = "direct" | "adjust";
 
 const PAY_METHODS = ["cash", "kpay", "wave", "bank", "cod", "credit"];
 
-const SALE_TYPES: SaleType[] = ["walk_in", "wholesale", "online_retail", "online_wholesale"];
+// The one question finance asks of this list is "which kind of sale". Four
+// tabs answer it; each is a set of the underlying types so no sale falls
+// between them (an old online order tagged wholesale still counts as online).
+type SaleTab = "all" | "online" | "showroom" | "wholesale";
+const SALE_TABS: { key: SaleTab; label: TranslationKey; types: SaleType[] }[] = [
+  { key: "all", label: "fin_tab_allSales", types: [] },
+  { key: "online", label: "fin_tab_online", types: ["online_retail", "online_wholesale"] },
+  { key: "showroom", label: "fin_tab_showroom", types: ["walk_in"] },
+  { key: "wholesale", label: "fin_tab_wholesale", types: ["wholesale"] },
+];
 const PAY_STATUSES: PayStatus[] = ["paid", "partial", "unpaid"];
 const SOURCES: SaleSource[] = ["pos", "online"];
 
@@ -153,7 +162,7 @@ export default function FinanceSalesPage() {
   // Several branches at once: "the two Yangon shops together" is most of what
   // anyone actually asks of this list. Empty means every store.
   const [storeFilter, setStoreFilter] = useState<string[]>([]);
-  const [typeFilter, setTypeFilter] = useState("");
+  const [saleTab, setSaleTab] = useState<SaleTab>("all");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [deliveryFilter, setDeliveryFilter] = useState("");
@@ -216,7 +225,7 @@ export default function FinanceSalesPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, storeFilter.join(","), typeFilter, statusFilter, sourceFilter]);
+  }, [from, to, storeFilter.join(","), saleTab, statusFilter, sourceFilter]);
 
   async function load() {
     setLoading(true);
@@ -230,7 +239,9 @@ export default function FinanceSalesPage() {
         .limit(500);
       if (storeFilter.length === 1) q = q.eq("store_id", storeFilter[0]);
       else if (storeFilter.length > 1) q = q.in("store_id", storeFilter);
-      if (typeFilter) q = q.eq("sale_type", typeFilter);
+      const tabTypes = SALE_TABS.find((x) => x.key === saleTab)?.types ?? [];
+      if (tabTypes.length === 1) q = q.eq("sale_type", tabTypes[0]);
+      else if (tabTypes.length > 1) q = q.in("sale_type", tabTypes);
       if (statusFilter) q = q.eq("payment_status", statusFilter);
       if (sourceFilter) q = q.eq("source", sourceFilter);
       const { data, error } = await q;
@@ -546,6 +557,23 @@ export default function FinanceSalesPage() {
       <h2 className="font-semibold text-lg mb-1">{t("fin_salesTitle")}</h2>
       <p className="text-sm text-slate-500 mb-4">{t("fin_salesHint")}</p>
 
+      <div className="flex gap-1 mb-3 border-b border-slate-200">
+        {SALE_TABS.map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            onClick={() => setSaleTab(x.key)}
+            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 ${
+              saleTab === x.key
+                ? "border-slate-900 text-slate-900"
+                : "border-transparent text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            {t(x.label)}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-wrap gap-2 mb-3">
         <div>
           <label className="text-xs text-slate-500">{t("fin_from")}</label>
@@ -573,19 +601,6 @@ export default function FinanceSalesPage() {
             value={storeFilter}
             onChange={setStoreFilter}
           />
-        </div>
-        <div>
-          <label className="text-xs text-slate-500">{t("fin_saleType")}</label>
-          <select
-            className="block border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-          >
-            <option value="">{t("fin_all")}</option>
-            {SALE_TYPES.map((s) => (
-              <option key={s} value={s}>{t(`fin_type_${s}` as TranslationKey)}</option>
-            ))}
-          </select>
         </div>
         <div>
           <label className="text-xs text-slate-500">{t("fin_paymentStatus")}</label>

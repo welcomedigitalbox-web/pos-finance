@@ -47,7 +47,6 @@ export const SECTIONS: Section[] = [
     tabs: [
       { key: "fin-sales", href: "/sales", labelKey: "nav_finSales" },
       { key: "fin-online-orders", href: "/online-orders", labelKey: "nav_finOnlineOrders" },
-      { key: "fin-vouchers", href: "/vouchers", labelKey: "nav_finVouchers" },
     ],
   },
   {

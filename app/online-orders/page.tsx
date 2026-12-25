@@ -153,7 +153,7 @@ export default function OnlineOrdersPage() {
   const set = (k: keyof Order, v: unknown) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <h1 className="text-xl font-semibold mb-1">Online Orders</h1>
       <p className="text-sm text-slate-500 mb-4">EduPage မှ order များ — ပြင်ဆင်မှုတိုင်း မှတ်တမ်းတင်ပါသည်</p>
 
