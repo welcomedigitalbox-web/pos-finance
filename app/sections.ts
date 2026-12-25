@@ -27,6 +27,9 @@ export type SectionTab = {
   key: PageKey;
   href: string;
   labelKey: string;
+  // Belongs to the section (so its tabs show on that page) but has no tab of
+  // its own - reached from a link instead.
+  hidden?: boolean;
 };
 
 export type Section = {
@@ -45,8 +48,11 @@ export const SECTIONS: Section[] = [
     key: "sales",
     labelKey: "sec_sales",
     tabs: [
-      { key: "fin-sales", href: "/sales", labelKey: "nav_finSales" },
-      { key: "fin-online-orders", href: "/online-orders", labelKey: "nav_finOnlineOrders" },
+      { key: "fin-sales", href: "/sales", labelKey: "fin_tab_allSales" },
+      { key: "fin-sales", href: "/sales/online", labelKey: "fin_tab_online" },
+      { key: "fin-sales", href: "/sales/showroom", labelKey: "fin_tab_showroom" },
+      { key: "fin-sales", href: "/sales/wholesale", labelKey: "fin_tab_wholesale" },
+      { key: "fin-online-orders", href: "/online-orders", labelKey: "nav_finOnlineOrders", hidden: true },
     ],
   },
   {

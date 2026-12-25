@@ -22,7 +22,7 @@ export default function SectionTabs() {
   const here = sectionFor(pathname);
   if (!here) return null;
 
-  const tabs = here.section.tabs.filter((tab) => hasPermission(profile, tab.key));
+  const tabs = here.section.tabs.filter((tab) => !tab.hidden && hasPermission(profile, tab.key));
   if (tabs.length < 2) return null;
 
   return (
