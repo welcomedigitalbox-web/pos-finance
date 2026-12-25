@@ -24,6 +24,8 @@ type Bill = {
   subtotal: number;
   tax_percent: number;
   tax_amount: number;
+  freight_amount?: number | null;
+  other_charge?: number | null;
   total: number;
   note: string | null;
   status: string;
@@ -424,6 +426,22 @@ export default function FinancePurchaseBillsPage() {
                     </td>
                     <td className="px-3 py-1.5 text-right">{fmtMMK(open.subtotal)}</td>
                   </tr>
+                  {Number(open.freight_amount) > 0 && (
+                    <tr>
+                      <td className="px-3 py-1.5 text-slate-500" colSpan={3}>
+                        Freight / transport
+                      </td>
+                      <td className="px-3 py-1.5 text-right">{fmtMMK(open.freight_amount)}</td>
+                    </tr>
+                  )}
+                  {Number(open.other_charge) > 0 && (
+                    <tr>
+                      <td className="px-3 py-1.5 text-slate-500" colSpan={3}>
+                        Other charges
+                      </td>
+                      <td className="px-3 py-1.5 text-right">{fmtMMK(open.other_charge)}</td>
+                    </tr>
+                  )}
                   {Number(open.tax_amount) > 0 && (
                     <tr>
                       <td className="px-3 py-1.5 text-slate-500" colSpan={3}>
