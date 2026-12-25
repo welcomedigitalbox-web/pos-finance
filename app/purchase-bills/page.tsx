@@ -76,6 +76,12 @@ export default function FinancePurchaseBillsPage() {
   >([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // Merchandising often pays on the spot out of a cash advance. Such a bill is
+  // approved and settled from the advance in one step, so it never sits on
+  // Payables waiting to be paid a second time.
+  const [fromAdvance, setFromAdvance] = useState(false);
+  const [staff, setStaff] = useState("");
+  const [advances, setAdvances] = useState<{ staff: string; balance: number }[]>([]);
 
   useEffect(() => {
     if (profile && !hasPermission(profile, "fin-payables")) router.replace("/");
@@ -93,6 +99,13 @@ export default function FinancePurchaseBillsPage() {
           )
         )
       );
+  }, []);
+
+  useEffect(() => {
+    supabase
+      .from("fin_staff_advance_balance")
+      .select("staff,balance")
+      .then(({ data }) => setAdvances((data as { staff: string; balance: number }[]) || []));
   }, []);
 
   useEffect(() => {
@@ -167,16 +180,27 @@ export default function FinancePurchaseBillsPage() {
     if (!open) return;
     setBusy(true);
     try {
-      const { error } = await supabase.rpc("approve_purchase_invoice", {
-        p_id: open.id,
-        p_note: note.trim() || null,
-      });
+      if (fromAdvance && !staff.trim()) throw new Error("Choose whose advance paid this bill");
+      const { error } = fromAdvance
+        ? await supabase.rpc("fin_approve_bill_from_advance", {
+            p_id: open.id,
+            p_staff: staff.trim(),
+            p_note: note.trim() || null,
+          })
+        : await supabase.rpc("approve_purchase_invoice", {
+            p_id: open.id,
+            p_note: note.trim() || null,
+          });
       if (error) throw error;
       showToast(
-        `${open.internal_no} approved — ${fmtMMK(
-          Number(open.total)
-        )} is now payable. Pay it from Payables.`
+        fromAdvance
+          ? `${open.internal_no} approved and paid from ${staff.trim()}'s advance`
+          : `${open.internal_no} approved — ${fmtMMK(
+              Number(open.total)
+            )} is now payable. Pay it from Payables.`
       );
+      setFromAdvance(false);
+      setStaff("");
       setOpen(null);
       await load();
     } catch (err) {
@@ -431,6 +455,42 @@ export default function FinancePurchaseBillsPage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
+                <label className="flex items-center gap-2 text-sm text-slate-700 mb-2">
+                  <input
+                    type="checkbox"
+                    checked={fromAdvance}
+                    onChange={(e) => setFromAdvance(e.target.checked)}
+                  />
+                  Already paid by merchandising from a cash advance
+                </label>
+                {fromAdvance && (
+                  <div className="mb-4">
+                    <input
+                      list="advance-staff"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+                      placeholder="Whose advance? (name)"
+                      value={staff}
+                      onChange={(e) => setStaff(e.target.value)}
+                    />
+                    <datalist id="advance-staff">
+                      {advances.map((a) => (
+                        <option key={a.staff} value={a.staff} />
+                      ))}
+                    </datalist>
+                    {staff.trim() && (
+                      <div className="text-xs text-slate-500 mt-1">
+                        Advance left with {staff.trim()}:{" "}
+                        {fmtMMK(advances.find((a) => a.staff === staff.trim())?.balance ?? 0)}
+                        {" "}&rarr; after this bill:{" "}
+                        {fmtMMK(
+                          (advances.find((a) => a.staff === staff.trim())?.balance ?? 0) -
+                            Number(open.total)
+                        )}
+                        . Nothing will be left on Payables.
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex gap-2">
                   <button
                     onClick={() => setOpen(null)}
