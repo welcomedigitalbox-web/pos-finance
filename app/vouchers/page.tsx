@@ -247,10 +247,16 @@ export default function FinanceVouchersPage() {
     [draft]
   );
 
-  // A settled voucher, or one mirrored from a POS sale, is owned by the ledger -
-  // reopening it here would let the two disagree.
+  // An invoice that comes from a till sale or an online order belongs to that
+  // sale. Editing the invoice alone changes the books and leaves the order
+  // saying something else, and the barcode, the stock and the till count never
+  // hear of it - so those are changed on the Sales page, which fixes the sale
+  // and lets the invoice follow. A settled voucher is owned by the ledger.
+  function isFromSale(v: FinVoucher) {
+    return v.source_type === "pos_sale" || v.source_type === "msgr_order";
+  }
   function isReadOnly(v: FinVoucher) {
-    return v.status === "paid" || v.source_type === "pos_sale";
+    return v.status === "paid" || isFromSale(v);
   }
 
   function openNew() {
@@ -860,6 +866,12 @@ export default function FinanceVouchersPage() {
                   {viewVoucher.voucher_date} · {viewVoucher.party_name || "-"} ·{" "}
                   {t(`fin_kind_${viewVoucher.kind}` as TranslationKey)}
                 </p>
+                {isFromSale(viewVoucher) && (
+                  <p className="text-xs text-amber-700 mt-1">
+                    {t("fin_voucherFromSale")}{" "}
+                    <a href="/sales" className="underline font-medium">{t("fin_openSales")}</a>
+                  </p>
+                )}
               </div>
               <button onClick={() => setViewVoucher(null)} className="text-slate-400 text-sm">✕</button>
             </div>
