@@ -25,6 +25,10 @@ type PO = {
   payment_term: string | null;
   discount_amount: number | null;
   note: string | null;
+  created_by: string | null;
+  created_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
 };
 
 type Item = {
@@ -38,6 +42,7 @@ type Item = {
 type Charge = { id: string; kind: string; note: string | null; amount: number };
 type Totals = { po_id: string; subtotal: number; charges_total: number; discount_amount: number; grand_total: number };
 type Doc = { id: string; kind: string; title: string | null; file_path: string; created_at: string };
+const fmtDT = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : "");
 type SupInfo = {
   id: string; name: string; company_name: string | null; phone: string | null;
   contact_person: string | null; contact_phone: string | null; address: string | null;
@@ -82,7 +87,7 @@ export default function FinancePurchaseOrdersPage() {
     const [{ data: po }, { data: sup }, { data: tot }, { data: bk }] = await Promise.all([
       supabase
         .from("purchase_orders")
-        .select("id,po_number,supplier_id,status,order_date,expected_date,payment_term,discount_amount,note")
+        .select("id,po_number,supplier_id,status,order_date,expected_date,payment_term,discount_amount,note,created_by,created_at,approved_by,approved_at")
         .order("order_date", { ascending: false })
         .limit(300),
       supabase.from("suppliers").select("id,name,company_name,phone,contact_person,contact_phone,address,email,tax_no"),
@@ -231,6 +236,10 @@ export default function FinancePurchaseOrdersPage() {
       <h1>${esc(open.po_number)}</h1>
       <div class="sub">${esc(suppliers[open.supplier_id] || "-")} · ${esc(open.order_date)}${open.expected_date ? " · expected " + esc(open.expected_date) : ""}${open.payment_term ? " · " + esc(open.payment_term) : ""}</div>
       ${supplierDetails(open.supplier_id).length ? `<table style="margin-bottom:12px">${supplierDetails(open.supplier_id).map(([k, v]) => `<tr><td style="width:90px;color:#64748b">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>` : ""}
+      <table style="margin-bottom:12px">
+        <tr><td style="width:90px;color:#64748b">Created by</td><td>${esc(open.created_by || "-")} ${esc(fmtDT(open.created_at))}</td></tr>
+        <tr><td style="color:#64748b">Approved by</td><td>${esc(open.approved_by || "-")} ${esc(fmtDT(open.approved_at))}</td></tr>
+      </table>
       <div class="tot">
         <div>Goods<b>${money(openTotals?.subtotal || 0)}</b></div>
         <div>Freight &amp; charges<b>${money(openTotals?.charges_total || 0)}</b></div>
@@ -272,6 +281,8 @@ export default function FinancePurchaseOrdersPage() {
               <th className="text-left px-3 py-2">Supplier</th>
               <th className="text-left px-3 py-2">Date</th>
               <th className="text-left px-3 py-2">Status</th>
+              <th className="text-left px-3 py-2">Created</th>
+              <th className="text-left px-3 py-2">Approved</th>
               <th className="text-right px-3 py-2">Goods</th>
               <th className="text-right px-3 py-2">Freight</th>
               <th className="text-right px-3 py-2">Grand total</th>
@@ -280,7 +291,7 @@ export default function FinancePurchaseOrdersPage() {
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={8} className="text-center text-slate-400 py-8">...</td></tr>
+              <tr><td colSpan={10} className="text-center text-slate-400 py-8">...</td></tr>
             )}
             {!loading && shown.map((r) => (
               <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
@@ -296,6 +307,14 @@ export default function FinancePurchaseOrdersPage() {
                   <span className="px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-600">
                     {r.status}
                   </span>
+                </td>
+                <td className="px-3 py-2 text-xs text-slate-500">
+                  {r.created_by || "-"}
+                  {r.created_at && <div className="text-slate-400">{fmtDT(r.created_at)}</div>}
+                </td>
+                <td className="px-3 py-2 text-xs text-slate-500">
+                  {r.approved_by || "-"}
+                  {r.approved_at && <div className="text-slate-400">{fmtDT(r.approved_at)}</div>}
                 </td>
                 <td className="px-3 py-2 text-right">{fmtMMK(totals[r.id]?.subtotal || 0)}</td>
                 <td className="px-3 py-2 text-right text-slate-500">
@@ -316,7 +335,7 @@ export default function FinancePurchaseOrdersPage() {
               </tr>
             ))}
             {!loading && shown.length === 0 && (
-              <tr><td colSpan={8} className="text-center text-slate-400 py-8">Nothing matches.</td></tr>
+              <tr><td colSpan={10} className="text-center text-slate-400 py-8">Nothing matches.</td></tr>
             )}
           </tbody>
         </table>
@@ -337,6 +356,19 @@ export default function FinancePurchaseOrdersPage() {
               {open.expected_date ? ` · expected ${open.expected_date}` : ""}
               {open.payment_term ? ` · ${open.payment_term}` : ""}
             </p>
+
+            <div className="grid grid-cols-2 gap-2 mb-4 text-sm">
+              <div className="border border-slate-200 rounded-lg px-3 py-2">
+                <div className="text-xs text-slate-500">Created by</div>
+                <div className="font-medium">{open.created_by || "-"}</div>
+                <div className="text-xs text-slate-400">{fmtDT(open.created_at) || "-"}</div>
+              </div>
+              <div className="border border-slate-200 rounded-lg px-3 py-2">
+                <div className="text-xs text-slate-500">Approved by</div>
+                <div className="font-medium">{open.approved_by || "-"}</div>
+                <div className="text-xs text-slate-400">{fmtDT(open.approved_at) || "-"}</div>
+              </div>
+            </div>
 
             {supplierDetails(open.supplier_id).length > 0 && (
               <div className="border border-slate-200 rounded-lg px-3 py-2 mb-4 text-sm">

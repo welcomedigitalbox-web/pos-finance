@@ -35,6 +35,8 @@ type Bill = {
   decision_note: string | null;
 };
 
+const fmtDT = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : "");
+
 type Item = {
   id: string;
   description: string;
@@ -249,13 +251,14 @@ export default function FinancePurchaseBillsPage() {
               <th className="text-left px-3 py-2">Due</th>
               <th className="text-right px-3 py-2">Total</th>
               <th className="text-left px-3 py-2">Entered by</th>
+              <th className="text-left px-3 py-2">Decided by</th>
               <th className="px-3 py-2"></th>
             </tr>
           </thead>
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={9} className="text-center text-slate-400 py-8">
+                <td colSpan={10} className="text-center text-slate-400 py-8">
                   ...
                 </td>
               </tr>
@@ -270,7 +273,14 @@ export default function FinancePurchaseBillsPage() {
                   <td className="px-3 py-2 text-xs text-slate-500">{b.invoice_date}</td>
                   <td className="px-3 py-2 text-xs text-slate-500">{b.due_date || "-"}</td>
                   <td className="px-3 py-2 text-right font-semibold">{fmtMMK(b.total)}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{b.created_by}</td>
+                  <td className="px-3 py-2 text-xs text-slate-500">
+                    {b.created_by}
+                    {b.submitted_at && <div className="text-slate-400">{fmtDT(b.submitted_at)}</div>}
+                  </td>
+                  <td className="px-3 py-2 text-xs text-slate-500">
+                    {b.decided_by || "-"}
+                    {b.decided_at && <div className="text-slate-400">{fmtDT(b.decided_at)}</div>}
+                  </td>
                   <td className="px-3 py-2 text-right">
                     <button
                       onClick={() => openBill(b)}
@@ -283,7 +293,7 @@ export default function FinancePurchaseBillsPage() {
               ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={9} className="text-center text-slate-400 py-8">
+                <td colSpan={10} className="text-center text-slate-400 py-8">
                   -
                 </td>
               </tr>
