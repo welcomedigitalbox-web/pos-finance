@@ -143,6 +143,10 @@ function detailPayments(d: Detail): ReceiptPayment[] {
 // One list, four addresses: /sales, /sales/online, /sales/showroom and
 // /sales/wholesale each open this with the kind of sale already chosen, so the
 // tab row at the top of the screen is the filter and there is no second row.
+const PAGE = 1000;
+const MAX_ROWS = 20000;
+const SHOW_STEP = 200;
+
 export default function SalesView({ tab }: { tab: SaleTab }) {
   const { stores } = useStore();
 
@@ -158,6 +162,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   // How much of each invoice has been given back, by sale id.
   const [refunds, setRefunds] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [shown, setShown] = useState(SHOW_STEP);
   const [toast, setToast] = useState("");
 
   const [from, setFrom] = useState(monthStart());
@@ -233,23 +238,32 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   async function load() {
     setLoading(true);
     try {
-      let q = supabase
-        .from("fin_sales_transactions")
-        .select("*")
-        .gte("sale_date", from)
-        .lte("sale_date", to)
-        .order("sale_at", { ascending: false })
-        .limit(500);
-      if (storeFilter.length === 1) q = q.eq("store_id", storeFilter[0]);
-      else if (storeFilter.length > 1) q = q.in("store_id", storeFilter);
       const tabTypes = SALE_TABS.find((x) => x.key === saleTab)?.types ?? [];
-      if (tabTypes.length === 1) q = q.eq("sale_type", tabTypes[0]);
-      else if (tabTypes.length > 1) q = q.in("sale_type", tabTypes);
-      if (statusFilter) q = q.eq("payment_status", statusFilter);
-      if (sourceFilter) q = q.eq("source", sourceFilter);
-      const { data, error } = await q;
-      if (error) throw error;
-      const list = (data as SaleRow[]) || [];
+      const all: SaleRow[] = [];
+      // One request returns at most 1000 rows, so read in pages until the
+      // range is done. The cards at the top add up everything, not a slice.
+      for (let from0 = 0; from0 < MAX_ROWS; from0 += PAGE) {
+        let q = supabase
+          .from("fin_sales_transactions")
+          .select("*")
+          .gte("sale_date", from)
+          .lte("sale_date", to)
+          .order("sale_at", { ascending: false })
+          .range(from0, from0 + PAGE - 1);
+        if (storeFilter.length === 1) q = q.eq("store_id", storeFilter[0]);
+        else if (storeFilter.length > 1) q = q.in("store_id", storeFilter);
+        if (tabTypes.length === 1) q = q.eq("sale_type", tabTypes[0]);
+        else if (tabTypes.length > 1) q = q.in("sale_type", tabTypes);
+        if (statusFilter) q = q.eq("payment_status", statusFilter);
+        if (sourceFilter) q = q.eq("source", sourceFilter);
+        const { data, error } = await q;
+        if (error) throw error;
+        const chunk = (data as SaleRow[]) || [];
+        all.push(...chunk);
+        if (chunk.length < PAGE) break;
+      }
+      setShown(SHOW_STEP);
+      const list = all;
       setRows(list);
       await loadRefunds(list);
     } catch (err) {
@@ -706,7 +720,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
             {loading && (
               <tr><td colSpan={14} className="text-center text-slate-400 py-8">{t("fin_loading")}</td></tr>
             )}
-            {!loading && visible.map((r) => (
+            {!loading && visible.slice(0, shown).map((r) => (
               <tr
                 key={`${r.source}:${r.source_id}`}
                 className={`border-t border-slate-100 ${Number(r.balance || 0) > 0 ? "bg-orange-50/40" : ""}`}
@@ -783,6 +797,18 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
                 </td>
               </tr>
             ))}
+            {!loading && visible.length > shown && (
+              <tr>
+                <td colSpan={14} className="text-center py-3">
+                  <button
+                    onClick={() => setShown((n) => n + SHOW_STEP)}
+                    className="text-sm text-blue-600 hover:underline"
+                  >
+                    {t("fin_showMore")} ({shown} / {visible.length})
+                  </button>
+                </td>
+              </tr>
+            )}
             {!loading && visible.length === 0 && (
               <tr><td colSpan={14} className="text-center text-slate-400 py-8">{t("fin_empty")}</td></tr>
             )}
