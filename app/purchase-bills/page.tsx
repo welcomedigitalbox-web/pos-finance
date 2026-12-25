@@ -7,6 +7,7 @@ import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { hasPermission } from "@/app/permissions";
 import { fmtMMK, errorText } from "@/lib/finance";
+import DepositModal from "./deposit-modal";
 
 // Bills merchandising has entered against supplier orders. Approving one is
 // what makes the money owed: it raises the voucher and its journal in the same
@@ -82,6 +83,12 @@ export default function FinancePurchaseBillsPage() {
   // approved and settled from the advance in one step, so it never sits on
   // Payables waiting to be paid a second time.
   const [fromAdvance, setFromAdvance] = useState(false);
+  // Deposits already paid to this bill's supplier, waiting for a bill to go against.
+  const [deposits, setDeposits] = useState<
+    { id: string; payment_no: string; payment_date: string; unallocated: number; note: string | null }[]
+  >([]);
+  const [depSel, setDepSel] = useState<Record<string, boolean>>({});
+  const [showDeposit, setShowDeposit] = useState(false);
   const [staff, setStaff] = useState("");
   const [advances, setAdvances] = useState<{ staff: string; balance: number }[]>([]);
 
@@ -145,6 +152,24 @@ export default function FinancePurchaseBillsPage() {
     setItems([]);
     setBilling(null);
     setDocs([]);
+    setDeposits([]);
+    setDepSel({});
+    if (b.status === "submitted") {
+      supabase
+        .from("fin_payments")
+        .select("id,payment_no,payment_date,unallocated,note")
+        .eq("direction", "out")
+        .eq("party_type", "supplier")
+        .eq("party_id", b.supplier_id)
+        .gt("unallocated", 0)
+        .is("voided_at", null)
+        .order("payment_date")
+        .then(({ data }) => {
+          const d = (data as typeof deposits) || [];
+          setDeposits(d);
+          setDepSel(Object.fromEntries(d.map((x) => [x.id, true])));
+        });
+    }
     const [{ data: its }, { data: bill }] = await Promise.all([
       supabase
         .from("purchase_invoice_items")
@@ -189,23 +214,27 @@ export default function FinancePurchaseBillsPage() {
     setBusy(true);
     try {
       if (fromAdvance && !staff.trim()) throw new Error("Choose whose advance paid this bill");
-      const { error } = fromAdvance
-        ? await supabase.rpc("fin_approve_bill_from_advance", {
-            p_id: open.id,
-            p_staff: staff.trim(),
-            p_note: note.trim() || null,
-          })
-        : await supabase.rpc("approve_purchase_invoice", {
-            p_id: open.id,
-            p_note: note.trim() || null,
-          });
+      const chosen = deposits.filter((d) => depSel[d.id]).map((d) => d.id);
+      const { error } = await supabase.rpc("fin_approve_bill_v2", {
+        p_id: open.id,
+        p_note: note.trim() || null,
+        p_staff: fromAdvance ? staff.trim() : null,
+        p_deposits: chosen,
+      });
       if (error) throw error;
+      const dep = Math.min(
+        Number(open.total),
+        deposits.filter((d) => depSel[d.id]).reduce((n, d) => n + Number(d.unallocated), 0)
+      );
+      const rest = Number(open.total) - dep;
       showToast(
-        fromAdvance
-          ? `${open.internal_no} approved and paid from ${staff.trim()}'s advance`
-          : `${open.internal_no} approved — ${fmtMMK(
-              Number(open.total)
-            )} is now payable. Pay it from Payables.`
+        `${open.internal_no} approved` +
+          (dep > 0 ? ` · deposit ${fmtMMK(dep)} applied` : "") +
+          (fromAdvance && rest > 0
+            ? ` · ${fmtMMK(rest)} paid from ${staff.trim()}'s advance`
+            : rest > 0
+            ? ` · ${fmtMMK(rest)} is payable. Pay it from Payables.`
+            : " · fully paid")
       );
       setFromAdvance(false);
       setStaff("");
@@ -266,6 +295,12 @@ export default function FinancePurchaseBillsPage() {
             {k === "submitted" ? "To decide" : k === "approved" ? "Approved" : "Turned down"}
           </button>
         ))}
+        <button
+          onClick={() => setShowDeposit(true)}
+          className="ml-2 px-3 py-1.5 rounded-lg text-sm font-medium border border-slate-200"
+        >
+          + Supplier deposit
+        </button>
         <span className="ml-auto text-sm text-slate-500">
           {rows.length} &middot; <span className="font-semibold">{fmtMMK(waiting)}</span>
         </span>
@@ -485,13 +520,34 @@ export default function FinancePurchaseBillsPage() {
                     merchandising adds it.
                   </div>
                 )}
+                {deposits.length > 0 && (
+                  <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
+                    <div className="font-medium text-emerald-800 mb-1">
+                      Deposits already paid to this supplier
+                    </div>
+                    {deposits.map((d) => (
+                      <label key={d.id} className="flex items-center gap-2 text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={!!depSel[d.id]}
+                          onChange={(e) => setDepSel({ ...depSel, [d.id]: e.target.checked })}
+                        />
+                        {d.payment_no} · {d.payment_date} · {fmtMMK(d.unallocated)}
+                        {d.note ? ` · ${d.note}` : ""}
+                      </label>
+                    ))}
+                    <div className="text-xs text-slate-500 mt-1">
+                      Ticked deposits are set against this bill when you approve.
+                    </div>
+                  </div>
+                )}
                 <label className="flex items-center gap-2 text-sm text-slate-700 mb-2">
                   <input
                     type="checkbox"
                     checked={fromAdvance}
                     onChange={(e) => setFromAdvance(e.target.checked)}
                   />
-                  Already paid by merchandising from a cash advance
+                  Pay what is left from a staff advance (merchandising already paid it)
                 </label>
                 {fromAdvance && (
                   <div className="mb-4">
@@ -561,6 +617,14 @@ export default function FinancePurchaseBillsPage() {
             )}
           </div>
         </div>
+      )}
+
+      {showDeposit && (
+        <DepositModal
+          suppliers={suppliers}
+          onClose={() => setShowDeposit(false)}
+          onDone={showToast}
+        />
       )}
 
       {toast && (
