@@ -117,6 +117,16 @@ type EditOptions = {
   shops: { id: string; name: string }[];
   sales_people: { id: string; name: string; shop_id: string | null }[];
   reps: { id: string; name: string; store_id: string }[];
+  pos_methods: { code: string; name: string }[];
+  online_types: string[];
+};
+
+// How the CRM's payment types read to a person.
+const ONLINE_TYPE_LABEL: Record<string, string> = {
+  cod: "COD",
+  deposit: "Deposit + COD",
+  transfer: "Transfer",
+  pending: "Pending",
 };
 
 const EMPTY_HEAD: EditHead = {
@@ -126,7 +136,6 @@ const EMPTY_HEAD: EditHead = {
 
 type EditMode = "direct" | "adjust";
 
-const PAY_METHODS = ["cash", "kpay", "wave", "bank", "cod", "credit"];
 
 // The one question finance asks of this list is "which kind of sale". Four
 // tabs answer it; each is a set of the underlying types so no sale falls
@@ -245,7 +254,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   const [editing, setEditing] = useState(false);
   const [editHead, setEditHead] = useState<EditHead>(EMPTY_HEAD);
   const [editVat, setEditVat] = useState("0");
-  const [editOpts, setEditOpts] = useState<EditOptions>({ shops: [], sales_people: [], reps: [] });
+  const [editOpts, setEditOpts] = useState<EditOptions>({ shops: [], sales_people: [], reps: [], pos_methods: [], online_types: [] });
   // Which line the product search is choosing for: a line number, "new", or none.
   const [pickFor, setPickFor] = useState<number | "new" | null>(null);
   const [productQuery, setProductQuery] = useState("");
@@ -1153,8 +1162,18 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
                   value={editMethod}
                   onChange={(e) => setEditMethod(e.target.value)}
                 >
-                  {[...new Set([editMethod, ...PAY_METHODS])].filter(Boolean).map((m) => (
-                    <option key={m} value={m}>{m}</option>
+                  {(editRow.source === "pos"
+                    ? [
+                        ...editOpts.pos_methods,
+                        ...(editOpts.pos_methods.some((m) => m.code === editMethod.toLowerCase())
+                          ? []
+                          : [{ code: editMethod, name: editMethod }]),
+                      ]
+                    : [...new Set([editMethod, ...editOpts.online_types])]
+                        .filter(Boolean)
+                        .map((m) => ({ code: m, name: ONLINE_TYPE_LABEL[m] || m }))
+                  ).map((m) => (
+                    <option key={m.code} value={m.code}>{m.name}</option>
                   ))}
                 </select>
               </div>
