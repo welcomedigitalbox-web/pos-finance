@@ -165,6 +165,56 @@ export default function FinancePurchaseOrdersPage() {
   const paidTotal = pays.reduce((n, p) => n + Number(p.amount || 0), 0);
   const openTotals = open ? totals[open.id] : null;
 
+  // The browser's own print dialog does the PDF: choose "Save as PDF". That
+  // keeps Burmese text exactly as it looks on screen, which a generated PDF
+  // library would not.
+  function downloadPdf() {
+    if (!open) return;
+    const esc = (v: unknown) =>
+      String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const money = (n: number) => esc(fmtMMK(n));
+    const rows = items
+      .map((l) => {
+        const p = products[l.product_id];
+        return `<tr><td>${esc(p?.name || l.product_id)}${p?.sku ? ` <small>${esc(p.sku)}</small>` : ""}</td>
+          <td class="r">${l.qty}</td><td class="r">${l.received_qty}</td>
+          <td class="r">${money(l.unit_cost)}</td><td class="r">${money(l.qty * l.unit_cost)}</td></tr>`;
+      })
+      .join("");
+    const chargeRows = charges
+      .map((c) => `<tr><td colspan="4">${esc(c.kind)}${c.note ? " · " + esc(c.note) : ""}</td><td class="r">${money(c.amount)}</td></tr>`)
+      .join("");
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(open.po_number)}</title>
+      <style>
+        body{font-family:system-ui,"Noto Sans Myanmar","Myanmar Text",sans-serif;color:#0f172a;margin:24px;font-size:13px}
+        h1{font-size:20px;margin:0 0 2px} .sub{color:#64748b;margin-bottom:14px}
+        table{width:100%;border-collapse:collapse;margin-bottom:12px}
+        th,td{border-bottom:1px solid #e2e8f0;padding:6px 8px;text-align:left} th{background:#f8fafc;color:#475569}
+        .r{text-align:right} small{color:#94a3b8}
+        .tot{display:flex;gap:12px;margin-bottom:14px} .tot div{border:1px solid #e2e8f0;border-radius:8px;padding:8px 12px;flex:1}
+        .tot b{display:block;margin-top:2px;font-size:14px}
+        @page{margin:14mm}
+      </style></head><body>
+      <h1>${esc(open.po_number)}</h1>
+      <div class="sub">${esc(suppliers[open.supplier_id] || "-")} · ${esc(open.order_date)}${open.expected_date ? " · expected " + esc(open.expected_date) : ""}${open.payment_term ? " · " + esc(open.payment_term) : ""}</div>
+      <div class="tot">
+        <div>Goods<b>${money(openTotals?.subtotal || 0)}</b></div>
+        <div>Freight &amp; charges<b>${money(openTotals?.charges_total || 0)}</b></div>
+        <div>Grand total<b>${money(openTotals?.grand_total || 0)}</b></div>
+        <div>Paid<b>${money(paidTotal)}</b></div>
+      </div>
+      <table><thead><tr><th>Product</th><th class="r">Ordered</th><th class="r">Received</th><th class="r">Unit cost</th><th class="r">Line total</th></tr></thead>
+      <tbody>${rows}${chargeRows}</tbody></table>
+      ${open.note ? `<p><small>Note:</small> ${esc(open.note)}</p>` : ""}
+      <script>window.onload=function(){setTimeout(function(){window.print()},300)}</script>
+      </body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  }
+
   return (
     <div className="p-4 sm:p-6 max-w-5xl">
       <h1 className="text-xl font-semibold">Purchase orders</h1>
@@ -365,12 +415,20 @@ export default function FinancePurchaseOrdersPage() {
               </p>
             )}
 
-            <button
-              onClick={() => setOpen(null)}
-              className="w-full py-2.5 border border-slate-200 rounded-lg text-sm font-medium"
-            >
-              Close
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={downloadPdf}
+                className="flex-1 py-2.5 bg-slate-900 text-white rounded-lg text-sm font-medium"
+              >
+                Download PDF
+              </button>
+              <button
+                onClick={() => setOpen(null)}
+                className="flex-1 py-2.5 border border-slate-200 rounded-lg text-sm font-medium"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
