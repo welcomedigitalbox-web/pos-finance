@@ -74,6 +74,7 @@ export default function PaymentsView({ fixedDir }: { fixedDir: "in" | "out" }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
+  const [showVoided, setShowVoided] = useState(false);
   const [docMatches, setDocMatches] = useState<Set<string>>(new Set());
 
   const [detail, setDetail] = useState<PaymentRow | null>(null);
@@ -127,7 +128,7 @@ export default function PaymentsView({ fixedDir }: { fixedDir: "in" | "out" }) {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirFilter, storeFilter.join(","), from, to]);
+  }, [dirFilter, storeFilter.join(","), from, to, showVoided]);
 
   async function load() {
     setLoading(true);
@@ -139,6 +140,7 @@ export default function PaymentsView({ fixedDir }: { fixedDir: "in" | "out" }) {
         .order("payment_no", { ascending: false })
         .order("id")
         .range(a, b);
+      if (!showVoided) q = q.is("voided_at", null);
       if (dirFilter !== "all") q = q.eq("direction", dirFilter);
       // Received is for receivables. A till sale was paid on the spot and
       // never was one, so its receipt belongs to Sales and the Cashbook.
@@ -427,6 +429,10 @@ export default function PaymentsView({ fixedDir }: { fixedDir: "in" | "out" }) {
 
       <div className="flex flex-wrap gap-2 mb-3">
         <StoreFilter stores={fixedDir === "out" ? stores : sellingStores(stores)} value={storeFilter} onChange={setStoreFilter} />
+        <label className="flex items-center gap-1.5 text-sm text-slate-600 px-1">
+          <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} />
+          {lang === "my" ? "ပယ်ပြီးတာတွေပါ ပြ" : "Show reversed"}
+        </label>
         <input
           type="date"
           className="border border-slate-200 rounded-lg px-3 py-2 text-sm"
