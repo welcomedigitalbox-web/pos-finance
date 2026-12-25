@@ -136,6 +136,26 @@ const EMPTY_HEAD: EditHead = {
 
 type EditMode = "direct" | "adjust";
 
+type EditLogRow = {
+  id: string;
+  edited_at: string;
+  edited_by: string | null;
+  mode: string;
+  field: string;
+  old_value: string | null;
+  new_value: string | null;
+  note: string | null;
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  customer: "Customer", customer_name: "Customer name", phone: "Phone", city: "City",
+  delivery_address: "Address", order_date: "Date", salesman: "Salesman", shop: "CRM shop",
+  store: "Showroom", payment_method: "Payment method", discount: "Discount",
+  discount_amount: "Discount", vat_percent: "Tax %", total: "Total", grand_total: "Total",
+  item_price: "Item price", item_qty: "Item qty", item_product: "Item product",
+  item_added: "Item added", item_removed: "Item removed", item_barcode: "Barcode",
+};
+
 
 // The one question finance asks of this list is "which kind of sale". Four
 // tabs answer it; each is a set of the underlying types so no sale falls
@@ -252,6 +272,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   const [editNote, setEditNote] = useState("");
   const [editFee, setEditFee] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [history, setHistory] = useState<{ row: SaleRow; log: EditLogRow[] } | null>(null);
   const [editHead, setEditHead] = useState<EditHead>(EMPTY_HEAD);
   const [editVat, setEditVat] = useState("0");
   const [editOpts, setEditOpts] = useState<EditOptions>({ shops: [], sales_people: [], reps: [], pos_methods: [], online_types: [] });
@@ -509,6 +530,16 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
     } finally {
       setReceiptLoading(false);
     }
+  }
+
+  async function openHistory(r: SaleRow) {
+    const { data, error } = await supabase
+      .from("fin_sale_edits")
+      .select("id, edited_at, edited_by, mode, field, old_value, new_value, note")
+      .eq(r.source === "pos" ? "sale_id" : "order_id", r.source_id)
+      .order("edited_at", { ascending: false });
+    if (error) return showToast("\u274c " + errorText(error));
+    setHistory({ row: r, log: (data as EditLogRow[]) || [] });
   }
 
   async function openEdit(r: SaleRow) {
@@ -971,6 +1002,12 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
                   >
                     {t("fin_viewReceipt")}
                   </button>
+                  <button
+                    onClick={() => openHistory(r)}
+                    className="text-slate-500 text-xs font-medium ml-3"
+                  >
+                    {t("fin_history")}
+                  </button>
                   {canEdit && (
                     <button
                       onClick={() => openEdit(r)}
@@ -1010,6 +1047,60 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
           </tbody>
         </table>
       </div>
+
+      {history && (() => {
+        // Rows saved together (one Save) share a time and a person.
+        const groups: { key: string; at: string; by: string | null; mode: string; note: string | null; rows: EditLogRow[] }[] = [];
+        for (const e of history.log) {
+          const key = `${e.edited_at}|${e.edited_by}`;
+          const g = groups.find((x) => x.key === key);
+          if (g) g.rows.push(e);
+          else groups.push({ key, at: e.edited_at, by: e.edited_by, mode: e.mode, note: e.note, rows: [e] });
+        }
+        return (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl w-full max-w-xl p-6 max-h-[90vh] overflow-auto">
+              <h3 className="font-semibold text-lg">{t("fin_history")}</h3>
+              <p className="text-sm text-slate-500 mt-1">
+                {history.row.reference} · {history.row.customer_name}
+              </p>
+              {groups.length === 0 && (
+                <p className="text-sm text-slate-400 mt-4">{t("fin_historyEmpty")}</p>
+              )}
+              {groups.map((g) => (
+                <div key={g.key} className="mt-4 border border-slate-200 rounded-lg p-3">
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>{new Date(g.at).toLocaleString()} · {g.by || "-"}</span>
+                    {g.mode === "adjust" && <span className="text-amber-700">adjustment</span>}
+                  </div>
+                  {g.note && <div className="text-sm mt-1 italic">{g.note}</div>}
+                  <table className="w-full text-sm mt-2">
+                    <tbody>
+                      {g.rows.map((e) => (
+                        <tr key={e.id} className="border-t border-slate-100">
+                          <td className="py-1 pr-2 text-slate-500 whitespace-nowrap">{FIELD_LABEL[e.field] || e.field}</td>
+                          <td className="py-1 text-right">
+                            {e.old_value ? <span className="text-slate-400 line-through mr-2">{e.old_value}</span> : null}
+                            {e.new_value ? <span className="font-medium">{e.new_value}</span> : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+              <div className="flex justify-end mt-4">
+                <button
+                  onClick={() => setHistory(null)}
+                  className="px-4 py-2 text-sm rounded-lg border border-slate-200"
+                >
+                  {t("fin_close")}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {editRow && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
