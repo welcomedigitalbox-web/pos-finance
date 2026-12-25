@@ -546,7 +546,16 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
     setEditing(true);
     try {
       const { data: opts } = await supabase.rpc("fin_edit_options");
-      if (opts) setEditOpts(opts as EditOptions);
+      // Whatever the database sends back, every list is an array, so an
+      // older function (or no answer at all) cannot break the panel.
+      const o = (opts || {}) as Partial<EditOptions>;
+      setEditOpts({
+        shops: o.shops || [],
+        sales_people: o.sales_people || [],
+        reps: o.reps || [],
+        pos_methods: o.pos_methods || [],
+        online_types: o.online_types || [],
+      });
 
       let head: EditHead = { ...EMPTY_HEAD };
       let discType = "flat";
