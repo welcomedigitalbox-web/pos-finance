@@ -61,6 +61,7 @@ type EditHead = {
   salesperson_id: string;
   shop_id: string;
   store_id: string;
+  waybill: string;
 };
 
 type ProductHit = {
@@ -98,7 +99,7 @@ const ONLINE_TYPE_LABEL: Record<string, string> = {
 
 const EMPTY_HEAD: EditHead = {
   customer_name: "", customer_id: "", phone: "", address: "",
-  date: "", salesperson_id: "", shop_id: "", store_id: "",
+  date: "", salesperson_id: "", shop_id: "", store_id: "", waybill: "",
 };
 
 type EditMode = "direct" | "adjust";
@@ -133,6 +134,7 @@ function EditSale() {
   const [editFee, setEditFee] = useState(0);
   const [editing, setEditing] = useState(false);
   const [editHead, setEditHead] = useState<EditHead>(EMPTY_HEAD);
+  const [waybillWas, setWaybillWas] = useState("");
   const [editVat, setEditVat] = useState("0");
   const [editPays, setEditPays] = useState<EditPay[]>([]);
   const [editOpts, setEditOpts] = useState<EditOptions>({ shops: [], sales_people: [], reps: [], pos_methods: [], online_types: [], channels: [] });
@@ -353,6 +355,9 @@ function EditSale() {
           channel_id: String(x.channel_id ?? ""),
           was_channel_id: String(x.channel_id ?? ""),
         })));
+        const { data: wb } = await supabase.rpc("fin_order_waybills", { p_ids: [r.source_id] });
+        const wbNo = String(((wb as { waybill_no: string }[]) || [])[0]?.waybill_no ?? "");
+        setWaybillWas(wbNo);
         const { data: hd } = await supabase.rpc("fin_online_order_head", { p_order_id: r.source_id });
         const o = (hd || {}) as Record<string, unknown>;
         setEditFee(Number(o.delivery_fee ?? 0));
@@ -365,6 +370,7 @@ function EditSale() {
           date: String(o.order_date ?? ""),
           salesperson_id: String(o.sales_person_id ?? ""),
           shop_id: String(o.shop_id ?? ""),
+          waybill: wbNo,
         };
         discType = o.discount_type === "percent" ? "percent" : "flat";
         discValue = String(o.discount_value ?? 0);
@@ -446,6 +452,12 @@ function EditSale() {
 
       const { error } = await supabase.rpc("fin_edit_invoice", { p: payload });
       if (error) throw error;
+      if (editRow.source === "online" && editHead.waybill.trim() !== waybillWas.trim()) {
+        const { error: we } = await supabase.rpc("fin_set_waybill", {
+          p_order: editRow.source_id, p_waybill: editHead.waybill, p_note: editNote.trim(),
+        });
+        if (we) throw we;
+      }
       // Each payment whose channel was changed is moved to the new channel's
       // account in the ledger.
       for (const pay of editPays) {
@@ -555,6 +567,16 @@ function EditSale() {
               className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
               value={editHead.phone}
               onChange={(e) => setEditHead({ ...editHead, phone: e.target.value })}
+            />
+          </div>
+        )}
+        {editRow.source === "online" && (
+          <div>
+            <label className="text-xs text-slate-500">{t("fin_waybill")}</label>
+            <input
+              className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1 font-mono"
+              value={editHead.waybill}
+              onChange={(e) => setEditHead({ ...editHead, waybill: e.target.value })}
             />
           </div>
         )}

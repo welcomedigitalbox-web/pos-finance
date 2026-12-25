@@ -96,7 +96,7 @@ type EditLogRow = {
 
 const FIELD_LABEL: Record<string, string> = {
   customer: "Customer", customer_name: "Customer name", phone: "Phone", city: "City",
-  delivery_address: "Address", order_date: "Date", salesman: "Salesman", shop: "CRM shop",
+  delivery_address: "Address", waybill_no: "Waybill", order_date: "Date", salesman: "Salesman", shop: "CRM shop",
   store: "Showroom", payment_method: "Payment method", discount: "Discount",
   discount_amount: "Discount", vat_percent: "Tax %", total: "Total", grand_total: "Total",
   item_price: "Item price", item_qty: "Item qty", item_product: "Item product",
@@ -185,6 +185,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
   const [deliveryFilter, setDeliveryFilter] = useState("");
   const [methodFilter, setMethodFilter] = useState("");
   const [search, setSearch] = useState("");
+  const [waybills, setWaybills] = useState<Record<string, string>>({});
 
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
@@ -253,6 +254,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
       const list = all;
       setRows(list);
       await loadRefunds(list);
+      await loadWaybills(list);
     } catch (err) {
       showToast("❌ " + errorText(err));
       setRows([]);
@@ -284,6 +286,20 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
       }
     }
     setRefunds(map);
+  }
+
+  // Waybill numbers live on the CRM order, so they are fetched for the online
+  // rows in batches and looked up by order id.
+  async function loadWaybills(list: SaleRow[]) {
+    const ids = list.filter((r) => r.source === "online").map((r) => r.source_id);
+    const map: Record<string, string> = {};
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data } = await supabase.rpc("fin_order_waybills", { p_ids: ids.slice(i, i + 300) });
+      for (const w of (data as { order_id: string; waybill_no: string }[]) || []) {
+        map[w.order_id] = w.waybill_no;
+      }
+    }
+    setWaybills(map);
   }
 
   function showToast(msg: string) {
@@ -321,12 +337,13 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
         q &&
         !(r.reference || "").toLowerCase().includes(q) &&
         !(r.customer_name || "").toLowerCase().includes(q) &&
-        !(r.voucher_no || "").toLowerCase().includes(q)
+        !(r.voucher_no || "").toLowerCase().includes(q) &&
+        !(waybills[r.source_id] || "").toLowerCase().includes(q)
       )
         return false;
       return true;
     });
-  }, [rows, deliveryFilter, methodFilter, search]);
+  }, [rows, deliveryFilter, methodFilter, search, waybills]);
 
   const totals = useMemo(() => {
     let total = 0;
@@ -596,6 +613,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
               <th className="text-left px-3 py-2">{t("fin_method")}</th>
               <th className="text-left px-3 py-2">{t("fin_status")}</th>
               <th className="text-left px-3 py-2">{t("fin_deliveryStatus")}</th>
+              <th className="text-left px-3 py-2">{t("fin_waybill")}</th>
               <th className="text-right px-3 py-2">{t("fin_total")}</th>
               <th className="text-right px-3 py-2">{t("fin_paid")}</th>
               <th className="text-right px-3 py-2">{t("fin_balance")}</th>
@@ -604,7 +622,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={14} className="text-center text-slate-400 py-8">{t("fin_loading")}</td></tr>
+              <tr><td colSpan={15} className="text-center text-slate-400 py-8">{t("fin_loading")}</td></tr>
             )}
             {!loading && visible.slice(0, shown).map((r) => (
               <tr
@@ -640,6 +658,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
                   </span>
                 </td>
                 <td className="px-3 py-2 text-slate-500">{r.delivery_status || "-"}</td>
+                <td className="px-3 py-2 font-mono text-xs text-slate-500">{waybills[r.source_id] || "-"}</td>
                 <td className="px-3 py-2 text-right font-medium whitespace-nowrap">
                   {fmtNum(r.total)}
                   {/* An invoice that was corrected or returned says so here,
@@ -690,7 +709,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
             ))}
             {!loading && visible.length > shown && (
               <tr>
-                <td colSpan={14} className="text-center py-3">
+                <td colSpan={15} className="text-center py-3">
                   <button
                     onClick={() => setShown((n) => n + SHOW_STEP)}
                     className="text-sm text-blue-600 hover:underline"
@@ -701,7 +720,7 @@ export default function SalesView({ tab }: { tab: SaleTab }) {
               </tr>
             )}
             {!loading && visible.length === 0 && (
-              <tr><td colSpan={14} className="text-center text-slate-400 py-8">{t("fin_empty")}</td></tr>
+              <tr><td colSpan={15} className="text-center text-slate-400 py-8">{t("fin_empty")}</td></tr>
             )}
           </tbody>
         </table>
