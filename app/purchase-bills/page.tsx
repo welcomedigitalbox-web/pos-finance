@@ -89,6 +89,8 @@ export default function FinancePurchaseBillsPage() {
   >([]);
   const [depSel, setDepSel] = useState<Record<string, boolean>>({});
   const [showDeposit, setShowDeposit] = useState(false);
+  // An approved bill that still has something to pay: what is left on it.
+  const [leftToPay, setLeftToPay] = useState<number | null>(null);
   const [staff, setStaff] = useState("");
   const [advances, setAdvances] = useState<{ staff: string; balance: number }[]>([]);
 
@@ -154,7 +156,19 @@ export default function FinancePurchaseBillsPage() {
     setDocs([]);
     setDeposits([]);
     setDepSel({});
-    if (b.status === "submitted") {
+    setLeftToPay(null);
+    if (b.status === "approved" && b.voucher_id) {
+      supabase
+        .from("fin_vouchers")
+        .select("total,paid_amount,discount_taken")
+        .eq("id", b.voucher_id)
+        .maybeSingle()
+        .then(({ data }) => {
+          const v = data as { total: number; paid_amount: number; discount_taken: number } | null;
+          if (v) setLeftToPay(Number(v.total) - Number(v.paid_amount || 0) - Number(v.discount_taken || 0));
+        });
+    }
+    if (b.status === "submitted" || b.status === "approved") {
       supabase
         .from("fin_payments")
         .select("id,payment_no,payment_date,unallocated,note,reference")
@@ -247,6 +261,30 @@ export default function FinancePurchaseBillsPage() {
       setStaff("");
       setOpen(null);
       await load();
+    } catch (err) {
+      showToast("❌ " + errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Set a deposit already paid to this supplier against a bill that was
+  // approved before the deposit was linked.
+  async function applyDeposit(depId: string, free: number) {
+    if (!open?.voucher_id || leftToPay == null) return;
+    const take = Math.min(free, leftToPay);
+    if (!(take > 0)) return showToast("Nothing left to pay on this bill");
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc("fin_allocate_payment", {
+        p_payment: depId,
+        p_voucher: open.voucher_id,
+        p_amount: take,
+      });
+      if (error) throw error;
+      showToast(`${fmtMMK(take)} of the deposit set against ${open.internal_no}`);
+      setLeftToPay(leftToPay - take);
+      setDeposits(deposits.map((d) => (d.id === depId ? { ...d, unallocated: d.unallocated - take } : d)).filter((d) => d.unallocated > 0));
     } catch (err) {
       showToast("❌ " + errorText(err));
     } finally {
@@ -614,6 +652,35 @@ export default function FinancePurchaseBillsPage() {
                   {open.decided_at ? new Date(open.decided_at).toLocaleString() : "-"}
                   {open.decision_note ? ` — ${open.decision_note}` : ""}
                 </div>
+                {open.status === "approved" && leftToPay != null && (
+                  <div className="mb-4 text-sm">
+                    <div className="text-slate-600 mb-1">
+                      Left to pay on this bill: <b>{fmtMMK(leftToPay)}</b>
+                    </div>
+                    {leftToPay > 0 && deposits.length > 0 && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                        <div className="font-medium text-emerald-800 mb-1">
+                          Deposits paid to this supplier, not yet set against a bill
+                        </div>
+                        {deposits.map((d) => (
+                          <div key={d.id} className="flex items-center justify-between py-1">
+                            <span className="text-slate-700">
+                              {d.payment_no} · {d.payment_date} · {fmtMMK(d.unallocated)}
+                              {d.note ? ` · ${d.note}` : ""}
+                            </span>
+                            <button
+                              onClick={() => applyDeposit(d.id, Number(d.unallocated))}
+                              disabled={busy}
+                              className="ml-3 px-3 py-1 bg-slate-900 disabled:bg-slate-300 text-white rounded-lg text-xs font-semibold"
+                            >
+                              Set against this bill
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <button
                   onClick={() => setOpen(null)}
                   className="w-full py-2.5 border border-slate-200 rounded-lg text-sm font-medium"
