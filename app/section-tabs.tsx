@@ -23,10 +23,25 @@ export default function SectionTabs() {
   if (!here) return null;
 
   const tabs = here.section.tabs.filter((tab) => !tab.hidden && hasPermission(profile, tab.key));
-  if (tabs.length < 2) return null;
+  const first = tabs[0] ?? here.tab;
+  const crumbs = (
+    <nav className="flex items-center gap-1.5 text-xs text-slate-400 px-4 sm:px-6 pt-2" aria-label="Breadcrumb">
+      <Link href="/" className="hover:text-slate-600">Finance</Link>
+      {here.section.key !== "dashboard" && (
+        <>
+          <span>/</span>
+          <Link href={first.href} className="hover:text-slate-600">{t(here.section.labelKey as TranslationKey)}</Link>
+          <span>/</span>
+          <span className="text-slate-600 font-medium">{t(here.tab.labelKey as TranslationKey)}</span>
+        </>
+      )}
+    </nav>
+  );
+  if (tabs.length < 2) return <div className="-mx-4 sm:-mx-6 mb-2 bg-white border-b border-slate-200 pb-2">{crumbs}</div>;
 
   return (
     <div className="-mx-4 sm:-mx-6 mb-4 border-b border-slate-200 bg-white">
+      {crumbs}
       <div className="flex gap-1 overflow-x-auto px-4 sm:px-6">
         {tabs.map((tab) => {
           const active = tab.href === here.tab.href;

@@ -61,6 +61,7 @@ export const SECTIONS: Section[] = [
     tabs: [
       { key: "fin-receivables", href: "/receivables", labelKey: "nav_finReceivables" },
       { key: "fin-payments", href: "/payments", labelKey: "nav_finPayments" },
+      { key: "fin-receivables", href: "/courier-match", labelKey: "fin_courierMatch", hidden: true },
     ],
   },
   {
