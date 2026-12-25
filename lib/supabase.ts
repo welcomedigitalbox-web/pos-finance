@@ -106,3 +106,21 @@ export type SalesRep = {
   store_id: string | null;
   is_active: boolean;
 };
+
+// One request returns at most 1000 rows, so anything that adds a list up
+// (ageing, receipts) has to read it page by page or its total quietly stops
+// at the first thousand.
+export async function fetchAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+  max = 20000
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < max; i += 1000) {
+    const { data, error } = await page(i, i + 999);
+    if (error) throw error;
+    const chunk = (data || []) as T[];
+    out.push(...chunk);
+    if (chunk.length < 1000) break;
+  }
+  return out;
+}

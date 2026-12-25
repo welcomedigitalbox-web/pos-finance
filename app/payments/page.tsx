@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { supabase, fetchAll } from "@/lib/supabase";
 import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
@@ -64,6 +64,7 @@ export default function FinancePaymentsPage() {
   const [rows, setRows] = useState<PaymentRow[]>([]);
   const [accounts, setAccounts] = useState<FinAccount[]>([]);
   const [loading, setLoading] = useState(true);
+  const [shown, setShown] = useState(300);
   const [toast, setToast] = useState("");
 
   const [dirFilter, setDirFilter] = useState<"all" | "in" | "out">("all");
@@ -128,18 +129,22 @@ export default function FinancePaymentsPage() {
 
   async function load() {
     setLoading(true);
-    let q = supabase
-      .from("fin_payments")
-      .select("*")
-      .order("payment_date", { ascending: false })
-      .order("payment_no", { ascending: false })
-      .limit(500);
-    if (dirFilter !== "all") q = q.eq("direction", dirFilter);
-    if (storeFilter) q = q.eq("store_id", storeFilter);
-    if (from) q = q.gte("payment_date", from);
-    if (to) q = q.lte("payment_date", to);
-    const { data } = await q;
-    setRows((data as PaymentRow[]) || []);
+    const data = await fetchAll<PaymentRow>((a, b) => {
+      let q = supabase
+        .from("fin_payments")
+        .select("*")
+        .order("payment_date", { ascending: false })
+        .order("payment_no", { ascending: false })
+        .order("id")
+        .range(a, b);
+      if (dirFilter !== "all") q = q.eq("direction", dirFilter);
+      if (storeFilter) q = q.eq("store_id", storeFilter);
+      if (from) q = q.gte("payment_date", from);
+      if (to) q = q.lte("payment_date", to);
+      return q;
+    });
+    setRows(data || []);
+    setShown(300);
     setLoading(false);
   }
 
@@ -472,7 +477,7 @@ export default function FinancePaymentsPage() {
             {loading && (
               <tr><td colSpan={10} className="text-center text-slate-400 py-8">{t("fin_loading")}</td></tr>
             )}
-            {!loading && visible.map((r) => (
+            {!loading && visible.slice(0, shown).map((r) => (
               <tr
                 key={r.id}
                 onClick={() => openDetail(r)}
@@ -507,6 +512,18 @@ export default function FinancePaymentsPage() {
                 <td className="px-3 py-2 text-slate-500 text-xs">{r.note || r.reference || "-"}</td>
               </tr>
             ))}
+            {!loading && visible.length > shown && (
+              <tr>
+                <td colSpan={10} className="text-center py-3">
+                  <button
+                    onClick={() => setShown((n) => n + 300)}
+                    className="text-sm text-blue-600 hover:underline"
+                  >
+                    {t("fin_showMore")} ({shown} / {visible.length})
+                  </button>
+                </td>
+              </tr>
+            )}
             {!loading && visible.length === 0 && (
               <tr><td colSpan={10} className="text-center text-slate-400 py-8">{t("fin_empty")}</td></tr>
             )}

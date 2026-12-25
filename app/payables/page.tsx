@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { supabase, fetchAll } from "@/lib/supabase";
 import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
@@ -78,10 +78,12 @@ export default function FinancePayablesPage() {
 
   async function load() {
     setLoading(true);
-    let q = supabase.from("fin_payables").select("*").limit(1000);
-    if (storeFilter) q = q.eq("store_id", storeFilter);
-    const { data } = await q;
-    const list = ((data as Ageing[]) || []).slice().sort(
+    const data = await fetchAll<Ageing>((a, b) => {
+      let q = supabase.from("fin_payables").select("*").order("id").range(a, b);
+      if (storeFilter) q = q.eq("store_id", storeFilter);
+      return q;
+    });
+    const list = (data || []).slice().sort(
       (a, b) => Number(b.days_overdue || 0) - Number(a.days_overdue || 0)
     );
     setRows(list);
