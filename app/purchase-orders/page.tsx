@@ -259,7 +259,7 @@ export default function FinancePurchaseOrdersPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-5xl">
+    <div className="max-w-6xl py-4">
       <h1 className="text-xl font-semibold">Purchase orders</h1>
       <p className="text-sm text-slate-500 mt-0.5 mb-4">
         Merchandising&rsquo;s orders, in full and read-only. Something wrong on one?
