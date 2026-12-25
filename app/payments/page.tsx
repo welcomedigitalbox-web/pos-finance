@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase, fetchAll } from "@/lib/supabase";
+import { supabase, fetchAll, sellingStores } from "@/lib/supabase";
+import StoreFilter from "@/app/store-filter";
 import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
@@ -68,7 +69,7 @@ export default function FinancePaymentsPage() {
   const [toast, setToast] = useState("");
 
   const [dirFilter, setDirFilter] = useState<"all" | "in" | "out">("all");
-  const [storeFilter, setStoreFilter] = useState("");
+  const [storeFilter, setStoreFilter] = useState<string[]>([]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
@@ -125,7 +126,7 @@ export default function FinancePaymentsPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirFilter, storeFilter, from, to]);
+  }, [dirFilter, storeFilter.join(","), from, to]);
 
   async function load() {
     setLoading(true);
@@ -138,7 +139,8 @@ export default function FinancePaymentsPage() {
         .order("id")
         .range(a, b);
       if (dirFilter !== "all") q = q.eq("direction", dirFilter);
-      if (storeFilter) q = q.eq("store_id", storeFilter);
+      if (storeFilter.length === 1) q = q.eq("store_id", storeFilter[0]);
+      else if (storeFilter.length > 1) q = q.in("store_id", storeFilter);
       if (from) q = q.gte("payment_date", from);
       if (to) q = q.lte("payment_date", to);
       return q;
@@ -204,7 +206,7 @@ export default function FinancePaymentsPage() {
   async function openModal(dir: "in" | "out") {
     setModalDir(dir);
     setPayDate(today());
-    setPayStore(storeFilter || storeId || "");
+    setPayStore(storeFilter.length === 1 ? storeFilter[0] : storeId || "");
     setPartyId("");
     setPartyName("");
     setMethod("cash");
@@ -425,16 +427,7 @@ export default function FinancePaymentsPage() {
           <option value="in">{t("fin_dir_in")}</option>
           <option value="out">{t("fin_dir_out")}</option>
         </select>
-        <select
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm"
-          value={storeFilter}
-          onChange={(e) => setStoreFilter(e.target.value)}
-        >
-          <option value="">{t("fin_store")} — {t("fin_all")}</option>
-          {stores.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
+        <StoreFilter stores={sellingStores(stores)} value={storeFilter} onChange={setStoreFilter} />
         <input
           type="date"
           className="border border-slate-200 rounded-lg px-3 py-2 text-sm"

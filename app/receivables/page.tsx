@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase, fetchAll } from "@/lib/supabase";
+import { supabase, fetchAll, sellingStores } from "@/lib/supabase";
+import StoreFilter from "@/app/store-filter";
 import { useMethodMap } from "@/app/use-method-map";
 import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
@@ -32,7 +33,7 @@ export default function FinanceReceivablesPage() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
 
-  const [storeFilter, setStoreFilter] = useState("");
+  const [storeFilter, setStoreFilter] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [bucket, setBucket] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
@@ -92,13 +93,14 @@ export default function FinanceReceivablesPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeFilter]);
+  }, [storeFilter.join(",")]);
 
   async function load() {
     setLoading(true);
     const data = await fetchAll<Ageing>((a, b) => {
       let q = supabase.from("fin_receivables").select("*").order("id").range(a, b);
-      if (storeFilter) q = q.eq("store_id", storeFilter);
+      if (storeFilter.length === 1) q = q.eq("store_id", storeFilter[0]);
+      else if (storeFilter.length > 1) q = q.in("store_id", storeFilter);
       return q;
     });
     const list = (data || []).slice().sort(
@@ -327,16 +329,7 @@ export default function FinanceReceivablesPage() {
       </div>
 
       <div className="flex flex-wrap gap-2 mb-3">
-        <select
-          className="border border-slate-200 rounded-lg px-3 py-2 text-sm"
-          value={storeFilter}
-          onChange={(e) => setStoreFilter(e.target.value)}
-        >
-          <option value="">{t("fin_store")} — {t("fin_all")}</option>
-          {stores.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
+        <StoreFilter stores={sellingStores(stores)} value={storeFilter} onChange={setStoreFilter} />
         <select
           className="border border-slate-200 rounded-lg px-3 py-2 text-sm"
           value={bucket}
