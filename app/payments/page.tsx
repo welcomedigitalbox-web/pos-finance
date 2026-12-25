@@ -366,9 +366,12 @@ export default function FinancePaymentsPage() {
     );
   }, [rows, search, docMatches]);
 
-  const totalIn = visible.filter((r) => r.direction === "in").reduce((s, r) => s + Number(r.amount), 0);
-  const totalOut = visible.filter((r) => r.direction === "out").reduce((s, r) => s + Number(r.amount), 0);
-  const totalUnallocated = visible.reduce((s, r) => s + Number(r.unallocated || 0), 0);
+  // A reversed payment stays in the list so the record is whole, but it is not
+  // money: counting it would show every superseded receipt twice.
+  const counted = visible.filter((r) => !r.voided_at);
+  const totalIn = counted.filter((r) => r.direction === "in").reduce((s, r) => s + Number(r.amount), 0);
+  const totalOut = counted.filter((r) => r.direction === "out").reduce((s, r) => s + Number(r.amount), 0);
+  const totalUnallocated = counted.reduce((s, r) => s + Number(r.unallocated || 0), 0);
 
   if (!profile || !hasPermission(profile, "fin-payments")) return null;
 
