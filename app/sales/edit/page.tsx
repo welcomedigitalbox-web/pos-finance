@@ -77,6 +77,15 @@ type EditOptions = {
   reps: { id: string; name: string; store_id: string }[];
   pos_methods: { code: string; name: string }[];
   online_types: string[];
+  channels: { id: string; name: string }[];
+};
+
+type EditPay = {
+  id: string;
+  amount: number;
+  paid_at: string;
+  channel_id: string;
+  was_channel_id: string;
 };
 
 // How the CRM's payment types read to a person.
@@ -125,7 +134,8 @@ function EditSale() {
   const [editing, setEditing] = useState(false);
   const [editHead, setEditHead] = useState<EditHead>(EMPTY_HEAD);
   const [editVat, setEditVat] = useState("0");
-  const [editOpts, setEditOpts] = useState<EditOptions>({ shops: [], sales_people: [], reps: [], pos_methods: [], online_types: [] });
+  const [editPays, setEditPays] = useState<EditPay[]>([]);
+  const [editOpts, setEditOpts] = useState<EditOptions>({ shops: [], sales_people: [], reps: [], pos_methods: [], online_types: [], channels: [] });
   // Which line the product search is choosing for: a line number, "new", or none.
   const [pickFor, setPickFor] = useState<number | "new" | null>(null);
   const [productQuery, setProductQuery] = useState("");
@@ -265,6 +275,7 @@ function EditSale() {
         reps: o.reps || [],
         pos_methods: o.pos_methods || [],
         online_types: o.online_types || [],
+        channels: o.channels || [],
       });
 
       let head: EditHead = { ...EMPTY_HEAD };
@@ -333,6 +344,14 @@ function EditSale() {
           unit_price: String(i.unit_price ?? ""),
           product_id: String(i.product_id ?? ""),
           variant_id: String(i.variant_id ?? ""),
+        })));
+        const { data: pays } = await supabase.rpc("fin_online_order_payments", { p_order_id: r.source_id });
+        setEditPays(((pays as Record<string, unknown>[]) || []).map((x) => ({
+          id: String(x.id),
+          amount: Number(x.amount ?? 0),
+          paid_at: String(x.paid_at ?? ""),
+          channel_id: String(x.channel_id ?? ""),
+          was_channel_id: String(x.channel_id ?? ""),
         })));
         const { data: hd } = await supabase.rpc("fin_online_order_head", { p_order_id: r.source_id });
         const o = (hd || {}) as Record<string, unknown>;
@@ -427,6 +446,16 @@ function EditSale() {
 
       const { error } = await supabase.rpc("fin_edit_invoice", { p: payload });
       if (error) throw error;
+      // Each payment whose channel was changed is moved to the new channel's
+      // account in the ledger.
+      for (const pay of editPays) {
+        if (pay.channel_id && pay.channel_id !== pay.was_channel_id) {
+          const { error: pe } = await supabase.rpc("fin_edit_online_payment", {
+            p: { payment_id: pay.id, channel_id: pay.channel_id, note: editNote.trim() },
+          });
+          if (pe) throw pe;
+        }
+      }
       showToast(t(editMode === "adjust" ? "fin_editAdjusted" : "fin_editSaved"));
       router.push("/sales");
     } catch (err) {
@@ -597,7 +626,7 @@ function EditSale() {
       {/* Money */}
       <div className={`grid ${editRow.source === "pos" && editMode === "direct" ? "grid-cols-3" : "grid-cols-2"} gap-3 mt-3`}>
         <div>
-          <label className="text-xs text-slate-500">{t("fin_paymentMethod")}</label>
+          <label className="text-xs text-slate-500">{editRow.source === "online" ? t("fin_editPayType") : t("fin_paymentMethod")}</label>
           <select
             className="block w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1"
             value={editMethod}
@@ -647,6 +676,40 @@ function EditSale() {
           </div>
         )}
       </div>
+
+      {/* Money already taken: which channel each payment came through */}
+      {editRow.source === "online" && editPays.length > 0 && (
+        <div className="mt-4">
+          <div className="text-xs text-slate-500 mb-1">{t("fin_editPaidThrough")}</div>
+          <table className="w-full text-sm">
+            <tbody>
+              {editPays.map((pay, i) => (
+                <tr key={pay.id} className="border-b border-slate-100">
+                  <td className="py-2 pr-3 text-slate-500 whitespace-nowrap">{pay.paid_at}</td>
+                  <td className="py-2 pr-3 text-right whitespace-nowrap">{fmtNum(pay.amount)}</td>
+                  <td className="py-2">
+                    <select
+                      className="block w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm"
+                      value={pay.channel_id}
+                      onChange={(e) => {
+                        const next = [...editPays];
+                        next[i] = { ...next[i], channel_id: e.target.value };
+                        setEditPays(next);
+                      }}
+                    >
+                      {!pay.channel_id && <option value="">-</option>}
+                      {editOpts.channels.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-xs text-slate-400 mt-1">{t("fin_editPaidThroughHint")}</p>
+        </div>
+      )}
 
       {/* Lines */}
       <table className="w-full text-sm mt-4">
