@@ -38,6 +38,12 @@ type Item = {
 type Charge = { id: string; kind: string; note: string | null; amount: number };
 type Totals = { po_id: string; subtotal: number; charges_total: number; discount_amount: number; grand_total: number };
 type Doc = { id: string; kind: string; title: string | null; file_path: string; created_at: string };
+type SupInfo = {
+  id: string; name: string; company_name: string | null; phone: string | null;
+  contact_person: string | null; contact_phone: string | null; address: string | null;
+  email: string | null; tax_no: string | null;
+};
+type Bank = { supplier_id: string; bank_name: string | null; account_name: string | null; account_no: string | null; is_primary: boolean | null };
 type Pay = { id: string; amount: number; paid_at: string; method: string | null; note: string | null };
 
 export default function FinancePurchaseOrdersPage() {
@@ -47,6 +53,8 @@ export default function FinancePurchaseOrdersPage() {
 
   const [rows, setRows] = useState<PO[]>([]);
   const [suppliers, setSuppliers] = useState<Record<string, string>>({});
+  const [supInfo, setSupInfo] = useState<Record<string, SupInfo>>({});
+  const [banks, setBanks] = useState<Record<string, Bank[]>>({});
   const [totals, setTotals] = useState<Record<string, Totals>>({});
   const [products, setProducts] = useState<Record<string, { name: string; sku: string | null }>>({});
   const [q, setQ] = useState("");
@@ -71,20 +79,24 @@ export default function FinancePurchaseOrdersPage() {
 
   async function load() {
     setLoading(true);
-    const [{ data: po }, { data: sup }, { data: tot }] = await Promise.all([
+    const [{ data: po }, { data: sup }, { data: tot }, { data: bk }] = await Promise.all([
       supabase
         .from("purchase_orders")
         .select("id,po_number,supplier_id,status,order_date,expected_date,payment_term,discount_amount,note")
         .order("order_date", { ascending: false })
         .limit(300),
-      supabase.from("suppliers").select("id,name"),
+      supabase.from("suppliers").select("id,name,company_name,phone,contact_person,contact_phone,address,email,tax_no"),
       supabase.from("po_totals").select("*").limit(1000),
+      supabase.from("supplier_bank_accounts").select("supplier_id,bank_name,account_name,account_no,is_primary").order("is_primary", { ascending: false }).limit(1000),
     ]);
 
     setRows((po as PO[]) || []);
-    setSuppliers(
-      Object.fromEntries(((sup as { id: string; name: string }[]) || []).map((s) => [s.id, s.name]))
-    );
+    const sl = (sup as SupInfo[]) || [];
+    setSuppliers(Object.fromEntries(sl.map((x) => [x.id, x.name])));
+    setSupInfo(Object.fromEntries(sl.map((x) => [x.id, x])));
+    const bm: Record<string, Bank[]> = {};
+    for (const b of (bk as Bank[]) || []) (bm[b.supplier_id] ||= []).push(b);
+    setBanks(bm);
     setTotals(
       Object.fromEntries(((tot as Totals[]) || []).map((t) => [t.po_id, t]))
     );
@@ -156,7 +168,8 @@ export default function FinancePurchaseOrdersPage() {
     return rows.filter(
       (r) =>
         r.po_number.toLowerCase().includes(s) ||
-        (suppliers[r.supplier_id] || "").toLowerCase().includes(s)
+        (suppliers[r.supplier_id] || "").toLowerCase().includes(s) ||
+        (supInfo[r.supplier_id]?.phone || "").includes(s)
     );
   }, [rows, q, suppliers]);
 
@@ -168,6 +181,26 @@ export default function FinancePurchaseOrdersPage() {
   // The browser's own print dialog does the PDF: choose "Save as PDF". That
   // keeps Burmese text exactly as it looks on screen, which a generated PDF
   // library would not.
+  // What finance needs about the supplier, in one place: who to call, where
+  // they are, and where the money goes.
+  function supplierDetails(id: string): [string, string][] {
+    const x = supInfo[id];
+    if (!x) return [];
+    const out: [string, string | null][] = [
+      ["Company", x.company_name],
+      ["Contact", [x.contact_person, x.contact_phone].filter(Boolean).join(" · ") || null],
+      ["Phone", x.phone],
+      ["Email", x.email],
+      ["Address", x.address],
+      ["Tax no.", x.tax_no],
+    ];
+    const list = (banks[id] || []).map(
+      (b) => [b.bank_name, b.account_no, b.account_name].filter(Boolean).join(" · ")
+    );
+    if (list.length) out.push(["Bank", list.join("  |  ")]);
+    return out.filter((r): r is [string, string] => !!r[1]);
+  }
+
   function downloadPdf() {
     if (!open) return;
     const esc = (v: unknown) =>
@@ -197,6 +230,7 @@ export default function FinancePurchaseOrdersPage() {
       </style></head><body>
       <h1>${esc(open.po_number)}</h1>
       <div class="sub">${esc(suppliers[open.supplier_id] || "-")} · ${esc(open.order_date)}${open.expected_date ? " · expected " + esc(open.expected_date) : ""}${open.payment_term ? " · " + esc(open.payment_term) : ""}</div>
+      ${supplierDetails(open.supplier_id).length ? `<table style="margin-bottom:12px">${supplierDetails(open.supplier_id).map(([k, v]) => `<tr><td style="width:90px;color:#64748b">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>` : ""}
       <div class="tot">
         <div>Goods<b>${money(openTotals?.subtotal || 0)}</b></div>
         <div>Freight &amp; charges<b>${money(openTotals?.charges_total || 0)}</b></div>
@@ -251,7 +285,12 @@ export default function FinancePurchaseOrdersPage() {
             {!loading && shown.map((r) => (
               <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
                 <td className="px-3 py-2 font-medium">{r.po_number}</td>
-                <td className="px-3 py-2">{suppliers[r.supplier_id] || "-"}</td>
+                <td className="px-3 py-2">
+                  {suppliers[r.supplier_id] || "-"}
+                  {supInfo[r.supplier_id]?.phone && (
+                    <div className="text-xs text-slate-400">{supInfo[r.supplier_id]?.phone}</div>
+                  )}
+                </td>
                 <td className="px-3 py-2 text-slate-500">{r.order_date}</td>
                 <td className="px-3 py-2">
                   <span className="px-2 py-0.5 rounded text-[11px] bg-slate-100 text-slate-600">
@@ -298,6 +337,17 @@ export default function FinancePurchaseOrdersPage() {
               {open.expected_date ? ` · expected ${open.expected_date}` : ""}
               {open.payment_term ? ` · ${open.payment_term}` : ""}
             </p>
+
+            {supplierDetails(open.supplier_id).length > 0 && (
+              <div className="border border-slate-200 rounded-lg px-3 py-2 mb-4 text-sm">
+                {supplierDetails(open.supplier_id).map(([k, v]) => (
+                  <div key={k} className="flex gap-3 py-0.5">
+                    <span className="w-20 shrink-0 text-xs text-slate-500 pt-0.5">{k}</span>
+                    <span>{v}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4 text-sm">
               <div className="border border-slate-200 rounded-lg px-3 py-2">
