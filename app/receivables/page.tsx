@@ -274,7 +274,12 @@ export default function FinanceReceivablesPage() {
 
   return (
     <div className="pt-4">
-      <h2 className="font-semibold text-lg mb-4">{t("fin_receivablesTitle")}</h2>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="font-semibold text-lg">{t("fin_receivablesTitle")}</h2>
+        <a href="/courier-match" className="text-sm px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50">
+          Courier statement match
+        </a>
+      </div>
 
       {courierRows.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-xl p-4 mb-5">
