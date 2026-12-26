@@ -47,6 +47,8 @@ export default function CashbookPage() {
   const [amount, setAmount] = useState("");
   const [contraId, setContraId] = useState("");
   const [memo, setMemo] = useState("");
+  const [reclassRow, setReclassRow] = useState<LedgerRow | null>(null);
+  const [reclassId, setReclassId] = useState("");
 
   useEffect(() => {
     if (profile && !hasPermission(profile, "fin-cashbook")) router.replace("/");
@@ -155,6 +157,26 @@ export default function CashbookPage() {
     await load();
   }
 
+  const isPosReview = (r: LedgerRow) => /^\[(REVIEW|OK)/.test(r.memo || "");
+
+  async function saveReclass() {
+    const contra = accounts.find((a) => a.id === reclassId);
+    if (!reclassRow || !contra) return;
+    setSaving(true);
+    const { error } = await supabase.rpc("fin_reclass_cash_journal", {
+      p_journal_id: reclassRow.journal_id,
+      p_contra_code: contra.code,
+    });
+    setSaving(false);
+    if (error) {
+      showToast("❌ " + error.message);
+      return;
+    }
+    showToast(t("fin_saved"));
+    setReclassRow(null);
+    await load();
+  }
+
   return (
     <div className="pt-4">
       <div className="flex items-start justify-between gap-3 mb-4">
@@ -245,6 +267,7 @@ export default function CashbookPage() {
               <th className="text-right px-3 py-2">{t("fin_moneyIn")}</th>
               <th className="text-right px-3 py-2">{t("fin_moneyOut")}</th>
               <th className="text-right px-3 py-2">{t("fin_runningBalance")}</th>
+              <th className="px-3 py-2"></th>
             </tr>
           </thead>
           <tbody>
@@ -255,10 +278,11 @@ export default function CashbookPage() {
               <td className="px-3 py-2"></td>
               <td className="px-3 py-2"></td>
               <td className="px-3 py-2 text-right font-semibold">{fmtNum(opening)}</td>
+              <td className="px-3 py-2"></td>
             </tr>
             {loading && (
               <tr>
-                <td colSpan={7} className="text-center text-slate-400 py-8">
+                <td colSpan={8} className="text-center text-slate-400 py-8">
                   {t("fin_loading")}
                 </td>
               </tr>
@@ -273,11 +297,24 @@ export default function CashbookPage() {
                   <td className="px-3 py-2 text-right text-green-700">{fmtNum(r.debit)}</td>
                   <td className="px-3 py-2 text-right text-orange-700">{fmtNum(r.credit)}</td>
                   <td className="px-3 py-2 text-right font-medium">{fmtNum(r.running_balance)}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                    {isPosReview(r) && (
+                      <button
+                        onClick={() => {
+                          setReclassRow(r);
+                          setReclassId("");
+                        }}
+                        className="text-xs font-medium text-blue-600"
+                      >
+                        Change account
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="text-center text-slate-400 py-8">
+                <td colSpan={8} className="text-center text-slate-400 py-8">
                   {t("fin_empty")}
                 </td>
               </tr>
@@ -289,6 +326,7 @@ export default function CashbookPage() {
               <td className="px-3 py-2 text-right">{fmtNum(totalIn)}</td>
               <td className="px-3 py-2 text-right">{fmtNum(totalOut)}</td>
               <td className="px-3 py-2 text-right">{fmtNum(closing)}</td>
+              <td className="px-3 py-2"></td>
             </tr>
           </tbody>
         </table>
@@ -381,6 +419,53 @@ export default function CashbookPage() {
               <button
                 onClick={saveEntry}
                 disabled={saving || !contraId || !Number(amount)}
+                className="flex-1 py-2.5 bg-slate-900 disabled:bg-slate-300 text-white rounded-lg text-sm font-semibold"
+              >
+                {saving ? "..." : t("fin_save")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reclassRow && account && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-lg max-h-[90vh] overflow-y-auto">
+            <h3 className="font-semibold text-lg mb-1">Change account</h3>
+            <p className="text-sm text-slate-500 mb-1">
+              {reclassRow.journal_no} · {fmtNum(reclassRow.debit || reclassRow.credit)}
+            </p>
+            <p className="text-xs text-slate-500 mb-4">{reclassRow.memo}</p>
+            <select
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mb-4"
+              value={reclassId}
+              onChange={(e) => setReclassId(e.target.value)}
+            >
+              <option value="">{t("fin_selectAccount")}</option>
+              {ACCOUNT_TYPES.map((type) => {
+                const group = contraOptions.filter((a) => a.type === type);
+                if (group.length === 0) return null;
+                return (
+                  <optgroup key={type} label={t(`fin_type_${type}` as TranslationKey)}>
+                    {group.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.code} · {accName(a)}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </select>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setReclassRow(null)}
+                className="flex-1 py-2.5 border border-slate-200 rounded-lg text-sm font-medium"
+              >
+                {t("fin_cancel")}
+              </button>
+              <button
+                onClick={saveReclass}
+                disabled={saving || !reclassId}
                 className="flex-1 py-2.5 bg-slate-900 disabled:bg-slate-300 text-white rounded-lg text-sm font-semibold"
               >
                 {saving ? "..." : t("fin_save")}
