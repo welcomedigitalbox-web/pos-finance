@@ -12,6 +12,7 @@ import { fmtMMK } from "@/lib/finance";
 type Row = {
   id: string; voucher_no: string; voucher_date: string; store_id: string | null;
   party_name: string | null; total: number; balance: number; status: string; note: string | null;
+  department_id: string | null;
 };
 
 export default function FinanceExpensesPage() {
@@ -25,6 +26,8 @@ export default function FinanceExpensesPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [storeFilter, setStoreFilter] = useState("");
+  const [deptFilter, setDeptFilter] = useState("");
+  const [depts, setDepts] = useState<{ v: string; label: string }[]>([]);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -33,9 +36,19 @@ export default function FinanceExpensesPage() {
   }, [profile]);
 
   useEffect(() => {
+    supabase.from("departments").select("*").then(({ data }) => {
+      const list = ((data || []) as Record<string, unknown>[]).filter((d) => d.active !== false);
+      setDepts(list.map((d) => {
+        const v = String(d.id ?? d.code ?? d.key ?? d.name ?? "");
+        return { v, label: String(d.name ?? d.label ?? v) };
+      }));
+    });
+  }, []);
+
+  useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, storeFilter]);
+  }, [from, to, storeFilter, deptFilter]);
 
   async function load() {
     setLoading(true);
@@ -45,6 +58,7 @@ export default function FinanceExpensesPage() {
     if (from) q = q.gte("voucher_date", from);
     if (to) q = q.lte("voucher_date", to);
     if (storeFilter) q = q.eq("store_id", storeFilter);
+    if (deptFilter) q = q.eq("department_id", deptFilter);
     const { data } = await q;
     setRows((data as Row[]) || []);
     setLoading(false);
@@ -96,6 +110,11 @@ export default function FinanceExpensesPage() {
           <option value="">{t("fin_store")} — {t("fin_all")}</option>
           {stores.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
         </select>
+        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}
+          className="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+          <option value="">Department — {t("fin_all")}</option>
+          {depts.map((d) => (<option key={d.v} value={d.v}>{d.label}</option>))}
+        </select>
         <input placeholder={t("fin_search")} value={search} onChange={(e) => setSearch(e.target.value)}
           className="border border-slate-200 rounded-lg px-3 py-2 text-sm flex-1 min-w-[160px]" />
       </div>
@@ -107,7 +126,7 @@ export default function FinanceExpensesPage() {
               <th className="text-left px-3 py-2">{t("fin_date")}</th>
               <th className="text-left px-3 py-2">{t("fin_no")}</th>
               <th className="text-left px-3 py-2">{t("fin_party")}</th>
-              <th className="text-left px-3 py-2">{t("fin_store")}</th>
+              <th className="text-left px-3 py-2">{t("fin_store")} / Dept</th>
               <th className="text-right px-3 py-2">{t("fin_total")}</th>
               <th className="text-right px-3 py-2">{t("fin_balance")}</th>
               <th className="text-left px-3 py-2">{t("fin_note")}</th>
@@ -123,7 +142,7 @@ export default function FinanceExpensesPage() {
                 <td className="px-3 py-2">{r.voucher_date}</td>
                 <td className="px-3 py-2 font-mono text-xs">{r.voucher_no}</td>
                 <td className="px-3 py-2 font-medium">{r.party_name || "-"}</td>
-                <td className="px-3 py-2 text-slate-500">{r.store_id || "-"}</td>
+                <td className="px-3 py-2 text-slate-500">{r.store_id || depts.find((d) => d.v === r.department_id)?.label || r.department_id || "-"}</td>
                 <td className="px-3 py-2 text-right font-semibold">{fmtMMK(r.total)}</td>
                 <td className={"px-3 py-2 text-right " + (Number(r.balance) > 0 ? "text-orange-600 font-medium" : "text-slate-400")}>
                   {Number(r.balance) > 0 ? fmtMMK(r.balance) : "-"}

@@ -352,12 +352,9 @@ export default function NewExpensePage() {
           <>
             <div>
               <label className="text-sm text-slate-600">{t("fin_account")}</label>
-              <select className={FIELD} disabled={!whereSet} value={payAccount} onChange={(e) => pickPayAccount(e.target.value)}>
-                <option value="">-</option>
-                {cashBank.map((a) => (
-                  <option key={a.id} value={a.id}>{accountLabel(a, lang)}</option>
-                ))}
-              </select>
+              <AccountSearch className="mt-1" disabled={!whereSet} value={payAccount}
+                options={cashBank.map((a) => ({ id: a.id, label: accountLabel(a, lang) }))}
+                onChange={pickPayAccount} />
             </div>
             <div>
               <label className="text-sm text-slate-600">{t("fin_method")}</label>
