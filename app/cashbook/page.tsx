@@ -50,6 +50,7 @@ export default function CashbookPage() {
   const [reclassRow, setReclassRow] = useState<LedgerRow | null>(null);
   const [reclassId, setReclassId] = useState("");
   const [posMap, setPosMap] = useState<Record<string, { memo: string; source_type: string }>>({});
+  const [contraMap, setContraMap] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
     if (profile && !hasPermission(profile, "fin-cashbook")) router.replace("/");
@@ -113,6 +114,19 @@ export default function CashbookPage() {
     } else {
       setPosMap({});
     }
+    const allIds = Array.from(new Set(((data as LedgerRow[]) || []).map((r) => r.journal_id)));
+    const cm: Record<string, string[]> = {};
+    for (let i = 0; i < allIds.length; i += 100) {
+      const { data: ls } = await supabase
+        .from("fin_journal_lines")
+        .select("journal_id, account_id")
+        .in("journal_id", allIds.slice(i, i + 100));
+      for (const l of (ls as { journal_id: string; account_id: string }[]) || []) {
+        if (l.account_id === accountId) continue;
+        (cm[l.journal_id] = cm[l.journal_id] || []).push(l.account_id);
+      }
+    }
+    setContraMap(cm);
     setLoading(false);
   }
 
@@ -276,13 +290,14 @@ export default function CashbookPage() {
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-        <table className="w-full text-sm min-w-[860px]">
+        <table className="w-full text-sm min-w-[980px]">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="text-left px-3 py-2">{t("fin_date")}</th>
               <th className="text-left px-3 py-2">{t("fin_no")}</th>
               <th className="text-left px-3 py-2">{t("fin_kind")}</th>
               <th className="text-left px-3 py-2">{t("fin_memo")}</th>
+              <th className="text-left px-3 py-2">Account</th>
               <th className="text-right px-3 py-2">{t("fin_moneyIn")}</th>
               <th className="text-right px-3 py-2">{t("fin_moneyOut")}</th>
               <th className="text-right px-3 py-2">{t("fin_runningBalance")}</th>
@@ -291,7 +306,7 @@ export default function CashbookPage() {
           </thead>
           <tbody>
             <tr className="border-t border-slate-100 bg-slate-50/60">
-              <td className="px-3 py-2 text-slate-500" colSpan={4}>
+              <td className="px-3 py-2 text-slate-500" colSpan={5}>
                 {t("fin_openingBalance")}
               </td>
               <td className="px-3 py-2"></td>
@@ -301,7 +316,7 @@ export default function CashbookPage() {
             </tr>
             {loading && (
               <tr>
-                <td colSpan={8} className="text-center text-slate-400 py-8">
+                <td colSpan={9} className="text-center text-slate-400 py-8">
                   {t("fin_loading")}
                 </td>
               </tr>
@@ -313,6 +328,15 @@ export default function CashbookPage() {
                   <td className="px-3 py-2 font-mono text-xs">{r.journal_no}</td>
                   <td className="px-3 py-2 text-slate-500">{r.journal_type}</td>
                   <td className="px-3 py-2">{posMap[r.journal_id]?.memo || r.memo || r.party_name || "-"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-xs">
+                    {(() => {
+                      const ids = contraMap[r.journal_id] || [];
+                      const a = accounts.find((x) => x.id === ids[0]);
+                      if (!a) return "-";
+                      return `${a.code} · ${accName(a)}${ids.length > 1 ? ` +${ids.length - 1}` : ""}`;
+                    })()}
+                  </td>
+
                   <td className="px-3 py-2 text-right text-green-700">{fmtNum(r.debit)}</td>
                   <td className="px-3 py-2 text-right text-orange-700">{fmtNum(r.credit)}</td>
                   <td className="px-3 py-2 text-right font-medium">{fmtNum(r.running_balance)}</td>
@@ -333,13 +357,13 @@ export default function CashbookPage() {
               ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={8} className="text-center text-slate-400 py-8">
+                <td colSpan={9} className="text-center text-slate-400 py-8">
                   {t("fin_empty")}
                 </td>
               </tr>
             )}
             <tr className="border-t border-slate-200 bg-slate-50 font-semibold">
-              <td className="px-3 py-2" colSpan={4}>
+              <td className="px-3 py-2" colSpan={5}>
                 {t("fin_balance")}
               </td>
               <td className="px-3 py-2 text-right">{fmtNum(totalIn)}</td>
