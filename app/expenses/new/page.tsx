@@ -7,7 +7,7 @@ import { useStore } from "@/app/store-context";
 import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
 import { hasPermission } from "@/app/permissions";
-import { today, loadAccounts, accountLabel, type FinAccount, errorText } from "@/lib/finance";
+import { today, loadAccounts, accountLabel, type FinAccount, errorText, fmtMMK } from "@/lib/finance";
 import { uploadVoucherFiles } from "@/lib/voucher-files";
 
 const METHODS = ["cash", "bank", "kpay", "wave", "cheque", "transfer", "other"];
@@ -92,9 +92,13 @@ export default function NewExpensePage() {
   const [files, setFiles] = useState<File[]>([]);
   // Names already used on Staff advance, so the same person is spelt the same way.
   const [staffNames, setStaffNames] = useState<string[]>([]);
+  const [advHeld, setAdvHeld] = useState<Record<string, number>>({});
+  const [fromAdv, setFromAdv] = useState(false);
   useEffect(() => {
-    supabase.from("fin_staff_advance_balance").select("staff").then(({ data }) => {
-      setStaffNames(((data as { staff: string }[]) || []).map((r) => r.staff).filter(Boolean).sort());
+    supabase.from("fin_exp_advance_balance").select("staff,balance").then(({ data }) => {
+      const rows = (data as { staff: string; balance: number }[]) || [];
+      setStaffNames(rows.map((r) => r.staff).filter(Boolean).sort());
+      setAdvHeld(Object.fromEntries(rows.map((r) => [r.staff, Number(r.balance)])));
     });
   }, []);
 
@@ -174,7 +178,8 @@ export default function NewExpensePage() {
     }
     if (!date || items.length === 0) { setErr(t("fin_required")); return; }
     const payAcc = accounts.find((a) => a.id === payAccount);
-    if (payNow && !payAcc) { setErr(t("fin_required")); return; }
+    if (payNow && !fromAdv && !payAcc) { setErr(t("fin_required")); return; }
+    if (payNow && fromAdv && !payee.trim()) { setErr("Enter the Staff Name"); return; }
 
     setSaving(true); setErr("");
     try {
@@ -189,7 +194,7 @@ export default function NewExpensePage() {
         note: items.length === 1 ? used[0].note.trim() || null : null,
         items,
       };
-      if (payNow && payAcc) {
+      if (payNow && !fromAdv && payAcc) {
         payload.payment = {
           payment_date: date,
           account_code: payAcc.code,
@@ -197,7 +202,9 @@ export default function NewExpensePage() {
           amount: sum,
         };
       }
-      const { data, error } = await supabase.rpc("fin_save_voucher", { p: payload });
+      const { data, error } = payNow && fromAdv
+        ? await supabase.rpc("fin_exp_advance_spend", { p: { staff: payee.trim(), voucher: payload } })
+        : await supabase.rpc("fin_save_voucher", { p: payload });
       if (!error && data && dept) {
         await supabase.from("fin_vouchers").update({ department_id: dept }).eq("id", data as never);
       }
@@ -324,6 +331,24 @@ export default function NewExpensePage() {
         </div>
 
         {payNow && (
+          <div className="sm:col-span-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={fromAdv} onChange={(e) => setFromAdv(e.target.checked)} />
+              Pay from staff advance
+            </label>
+            {fromAdv && (
+              <p className="text-xs mt-1 text-slate-500">
+                {!payee.trim()
+                  ? "Type the Staff Name above"
+                  : advHeld[payee.trim()] === undefined
+                  ? <span className="text-red-600">No advance given to this name yet (check the spelling)</span>
+                  : <>Holds {fmtMMK(advHeld[payee.trim()])}{total > advHeld[payee.trim()] ? " - this is more than the advance, the extra is owed back to the staff" : ""}</>}
+              </p>
+            )}
+          </div>
+        )}
+
+        {payNow && !fromAdv && (
           <>
             <div>
               <label className="text-sm text-slate-600">{t("fin_account")}</label>

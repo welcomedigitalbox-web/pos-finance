@@ -86,7 +86,10 @@ export const SECTIONS: Section[] = [
   {
     key: "expense",
     labelKey: "sec_expense",
-    tabs: [{ key: "fin-expenses", href: "/expenses", labelKey: "nav_finExpenses" }],
+    tabs: [
+      { key: "fin-expenses", href: "/expenses", labelKey: "nav_finExpenses" },
+      { key: "fin-expenses", href: "/expense-advance", labelKey: "nav_finExpAdvance" },
+    ],
   },
   {
     key: "cashbank",
