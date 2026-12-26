@@ -26,8 +26,13 @@ export default function NewExpensePage() {
 
   const [date, setDate] = useState(today());
   const [expType, setExpType] = useState("");
-  const [expAccount, setExpAccount] = useState("");
-  const [amount, setAmount] = useState("");
+  // One voucher can carry many expense lines, paid in one go.
+  type Line = { account: string; amount: string; note: string };
+  const blankLine = (): Line => ({ account: "", amount: "", note: "" });
+  const [lines, setLines] = useState<Line[]>([blankLine()]);
+  const setLine = (i: number, patch: Partial<Line>) =>
+    setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const total = lines.reduce((n, l) => n + (Number(l.amount) || 0), 0);
   const [store, setStore] = useState("");
   const [dept, setDept] = useState("");
   // A cost lands on a shop or on a department, never on both.
@@ -40,7 +45,6 @@ export default function NewExpensePage() {
   }
   const [depts, setDepts] = useState<{ v: string; label: string }[]>([]);
   const [payee, setPayee] = useState("");
-  const [note, setNote] = useState("");
   const [payNow, setPayNow] = useState(true);
   const [payAccount, setPayAccount] = useState("");
   const [method, setMethod] = useState("cash");
@@ -106,33 +110,42 @@ export default function NewExpensePage() {
   const cashBank = useMemo(() => accounts.filter((a) => a.is_cash || a.is_bank), [accounts]);
 
   async function save() {
-    const acc = accounts.find((a) => a.id === expAccount);
-    if (!date || !acc || Number(amount || 0) <= 0) { setErr(t("fin_required")); return; }
+    // A line is used when it has anything in it; a half-filled one is an error.
+    const used = lines.filter((l) => l.account || l.amount || l.note.trim());
+    const items: { description: string; qty: number; unit_price: number; account_code: string }[] = [];
+    for (const l of used) {
+      const acc = accounts.find((a) => a.id === l.account);
+      if (!acc || Number(l.amount || 0) <= 0) { setErr(t("fin_required")); return; }
+      items.push({
+        description: l.note.trim() || acc.name,
+        qty: 1,
+        unit_price: Number(l.amount),
+        account_code: acc.code,
+      });
+    }
+    if (!date || items.length === 0) { setErr(t("fin_required")); return; }
     const payAcc = accounts.find((a) => a.id === payAccount);
     if (payNow && !payAcc) { setErr(t("fin_required")); return; }
 
     setSaving(true); setErr("");
     try {
+      const sum = items.reduce((n, i) => n + i.unit_price, 0);
+      const firstName = accounts.find((a) => a.id === used[0].account)?.name || "";
       const payload: Record<string, unknown> = {
         kind: "expense",
         voucher_date: date,
         store_id: store || null,
         party_type: "other",
-        party_name: payee.trim() || acc.name,
-        note: note.trim() || null,
-        items: [{
-          description: note.trim() || acc.name,
-          qty: 1,
-          unit_price: Number(amount || 0),
-          account_code: acc.code,
-        }],
+        party_name: payee.trim() || (items.length > 1 ? "Expenses" : firstName),
+        note: items.length === 1 ? used[0].note.trim() || null : null,
+        items,
       };
       if (payNow && payAcc) {
         payload.payment = {
           payment_date: date,
           account_code: payAcc.code,
           method,
-          amount: Number(amount || 0),
+          amount: sum,
         };
       }
       const { data, error } = await supabase.rpc("fin_save_voucher", { p: payload });
@@ -188,29 +201,51 @@ export default function NewExpensePage() {
         <div>
           <label className="text-sm text-slate-600">Expense type</label>
           <select className={FIELD} disabled={!whereSet} value={expType}
-            onChange={(e) => { setExpType(e.target.value); setExpAccount(""); }}>
+            onChange={(e) => { setExpType(e.target.value); setLines((ls) => ls.map((l) => ({ ...l, account: "" }))); }}>
             <option value="">All</option>
             <option value="direct">Direct</option>
             <option value="indirect">Indirect</option>
           </select>
         </div>
         <div>
-          <label className="text-sm text-slate-600">{t("fin_account")}</label>
-          <select className={FIELD} disabled={!whereSet} value={expAccount} onChange={(e) => setExpAccount(e.target.value)}>
-            <option value="">-</option>
-            {expenseAccounts.map((a) => (
-              <option key={a.id} value={a.id}>{accountLabel(a, lang)}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="text-sm text-slate-600">{t("fin_amount")}</label>
-          <input type="number" min={0} className={FIELD} disabled={!whereSet} value={amount}
-            onChange={(e) => setAmount(e.target.value)} />
-        </div>
-        <div>
           <label className="text-sm text-slate-600">{t("fin_party")}</label>
           <input className={FIELD} disabled={!whereSet} value={payee} onChange={(e) => setPayee(e.target.value)} />
+        </div>
+
+        <div className="sm:col-span-3 border-t border-slate-100 pt-4">
+          <div className="hidden sm:grid grid-cols-12 gap-2 text-xs text-slate-500 px-1">
+            <div className="col-span-5">{t("fin_account")}</div>
+            <div className="col-span-4">{t("fin_note")}</div>
+            <div className="col-span-2">{t("fin_amount")}</div>
+          </div>
+          {lines.map((l, i) => (
+            <div key={i} className="grid grid-cols-1 sm:grid-cols-12 gap-2 mt-2">
+              <select className={FIELD + " sm:col-span-5 !mt-0"} disabled={!whereSet} value={l.account}
+                onChange={(e) => setLine(i, { account: e.target.value })}>
+                <option value="">-</option>
+                {expenseAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>{accountLabel(a, lang)}</option>
+                ))}
+              </select>
+              <input className={FIELD + " sm:col-span-4 !mt-0"} disabled={!whereSet} placeholder={t("fin_note")}
+                value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} />
+              <input type="number" min={0} className={FIELD + " sm:col-span-2 !mt-0"} disabled={!whereSet}
+                placeholder={t("fin_amount")} value={l.amount}
+                onChange={(e) => setLine(i, { amount: e.target.value })} />
+              <button type="button" disabled={lines.length === 1}
+                onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}
+                className="sm:col-span-1 text-slate-400 hover:text-red-600 disabled:opacity-30 text-lg">
+                ×
+              </button>
+            </div>
+          ))}
+          <div className="flex items-center justify-between mt-3">
+            <button type="button" disabled={!whereSet} onClick={() => setLines((ls) => [...ls, blankLine()])}
+              className="text-blue-600 text-sm font-medium disabled:opacity-40">
+              + Add line
+            </button>
+            <div className="text-sm font-semibold">Total {total.toLocaleString()}</div>
+          </div>
         </div>
 
         <div className="sm:col-span-3 border-t border-slate-100 pt-4">
@@ -239,11 +274,6 @@ export default function NewExpensePage() {
             </div>
           </>
         )}
-
-        <div className="sm:col-span-3 sm:col-span-3">
-          <label className="text-sm text-slate-600">{t("fin_note")}</label>
-          <input className={FIELD} disabled={!whereSet} value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
 
         <div className="sm:col-span-3 sm:col-span-3 flex gap-2 pt-2">
           <button onClick={() => router.push("/expenses")}
