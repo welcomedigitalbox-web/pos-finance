@@ -7,6 +7,7 @@ import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
 import { hasPermission } from "@/app/permissions";
 import { fmtMMK } from "@/lib/finance";
+import { uploadVoucherFiles, openVoucherFile, deleteVoucherFile, type VoucherFile } from "@/lib/voucher-files";
 
 type Voucher = {
   id: string; voucher_no: string; voucher_date: string; store_id: string | null;
@@ -26,6 +27,35 @@ export default function ExpenseDetailPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [pays, setPays] = useState<Pay[]>([]);
   const [loading, setLoading] = useState(true);
+  const [docs, setDocs] = useState<VoucherFile[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [fileMsg, setFileMsg] = useState("");
+  const loadDocs = async () => {
+    const { data } = await supabase.from("fin_voucher_files").select("*")
+      .eq("voucher_id", id).order("created_at");
+    setDocs((data as VoucherFile[]) || []);
+  };
+  useEffect(() => {
+    if (!id) return;
+    loadDocs();
+    const f = new URLSearchParams(window.location.search).get("upload_failed");
+    if (f) setFileMsg("These files did not upload: " + f + ". Attach them again below.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  async function addFiles(list: FileList | null) {
+    const picked = Array.from(list || []);
+    if (!picked.length) return;
+    setBusy(true); setFileMsg("");
+    const failed = await uploadVoucherFiles(id, picked);
+    if (failed.length) setFileMsg("These files did not upload: " + failed.join(", "));
+    await loadDocs();
+    setBusy(false);
+  }
+  async function removeDoc(d: VoucherFile) {
+    if (!window.confirm("Remove " + d.file_name + "?")) return;
+    await deleteVoucherFile(d);
+    await loadDocs();
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -112,6 +142,26 @@ export default function ExpenseDetailPage() {
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden mt-5">
+        <div className="px-3 py-2 text-xs text-slate-500 uppercase bg-slate-50">Invoice / voucher files</div>
+        <div className="p-3 text-sm">
+          {docs.map((d) => (
+            <div key={d.id} className="flex items-center justify-between py-1">
+              <button type="button" onClick={() => openVoucherFile(d.file_path)}
+                className="text-blue-600 truncate text-left">{d.file_name}</button>
+              <button type="button" onClick={() => removeDoc(d)}
+                className="text-slate-400 hover:text-red-600 ml-3">×</button>
+            </div>
+          ))}
+          {docs.length === 0 && <div className="text-slate-400 py-1">No files yet</div>}
+          <input type="file" multiple accept="image/*,application/pdf" disabled={busy}
+            className="block mt-2 text-sm"
+            onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          {busy && <div className="text-xs text-slate-500 mt-1">Uploading...</div>}
+          {fileMsg && <div className="text-xs text-red-600 mt-1">{fileMsg}</div>}
+        </div>
       </div>
 
       {v.note && <p className="text-sm text-slate-500 mt-4">{v.note}</p>}

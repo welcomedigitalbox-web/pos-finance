@@ -8,6 +8,7 @@ import { useAuth } from "@/app/auth-context";
 import { useLanguage } from "@/app/language-context";
 import { hasPermission } from "@/app/permissions";
 import { today, loadAccounts, accountLabel, type FinAccount, errorText } from "@/lib/finance";
+import { uploadVoucherFiles } from "@/lib/voucher-files";
 
 const METHODS = ["cash", "bank", "kpay", "wave", "cheque", "transfer", "other"];
 const FIELD = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1";
@@ -88,6 +89,7 @@ export default function NewExpensePage() {
   const [payNow, setPayNow] = useState(true);
   const [payAccount, setPayAccount] = useState("");
   const [method, setMethod] = useState("cash");
+  const [files, setFiles] = useState<File[]>([]);
 
   // Head-office costs have no shop, so the department is the cost centre.
   useEffect(() => {
@@ -193,7 +195,8 @@ export default function NewExpensePage() {
         await supabase.from("fin_vouchers").update({ department_id: dept }).eq("id", data as never);
       }
       if (error) throw error;
-      router.push("/expenses/" + String(data));
+      const failed = files.length ? await uploadVoucherFiles(String(data), files) : [];
+      router.push("/expenses/" + String(data) + (failed.length ? "?upload_failed=" + encodeURIComponent(failed.join(", ")) : ""));
     } catch (e) {
       setErr(errorText(e));
       setSaving(false);
@@ -282,6 +285,25 @@ export default function NewExpensePage() {
             </button>
             <div className="text-sm font-semibold">Total {total.toLocaleString()}</div>
           </div>
+        </div>
+
+        <div className="sm:col-span-3 border-t border-slate-100 pt-4">
+          <label className="text-sm text-slate-600">Invoice / voucher (photo or PDF)</label>
+          <input type="file" multiple accept="image/*,application/pdf" disabled={!whereSet}
+            className="block mt-1 text-sm"
+            onChange={(e) => {
+              const picked = Array.from(e.target.files || []);
+              setFiles((fs) => [...fs, ...picked]);
+              e.target.value = "";
+            }} />
+          {files.map((f, i) => (
+            <div key={i} className="flex items-center gap-2 text-sm mt-1">
+              <span className="truncate">{f.name}</span>
+              <span className="text-slate-400 text-xs">{Math.round(f.size / 1024)} KB</span>
+              <button type="button" onClick={() => setFiles((fs) => fs.filter((_, k) => k !== i))}
+                className="text-slate-400 hover:text-red-600">×</button>
+            </div>
+          ))}
         </div>
 
         <div className="sm:col-span-3 border-t border-slate-100 pt-4">
