@@ -12,6 +12,46 @@ import { today, loadAccounts, accountLabel, type FinAccount, errorText } from "@
 const METHODS = ["cash", "bank", "kpay", "wave", "cheque", "transfer", "other"];
 const FIELD = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1";
 
+// Type to search by account code or name; click to pick.
+function AccountSearch({ options, value, onChange, disabled, className }: {
+  options: { id: string; label: string }[];
+  value: string;
+  onChange: (id: string) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const picked = options.find((o) => o.id === value);
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  return (
+    <div className={"relative " + (className || "")}>
+      <input
+        className={FIELD + " !mt-0"}
+        disabled={disabled}
+        placeholder="Search account (code or name)"
+        value={open ? q : picked?.label || ""}
+        onFocus={() => { setQ(""); setOpen(true); }}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+      />
+      {open && !disabled && (
+        <div className="absolute z-30 left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg">
+          {shown.length === 0 && <div className="px-3 py-2 text-sm text-slate-400">No match</div>}
+          {shown.map((o) => (
+            <div key={o.id}
+              onMouseDown={(e) => { e.preventDefault(); onChange(o.id); setOpen(false); }}
+              className={"px-3 py-2 text-sm cursor-pointer hover:bg-slate-100 " + (o.id === value ? "bg-blue-50 font-medium" : "")}>
+              {o.label}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function NewExpensePage() {
   const { stores } = useStore();
   const { profile } = useAuth();
@@ -220,13 +260,9 @@ export default function NewExpensePage() {
           </div>
           {lines.map((l, i) => (
             <div key={i} className="grid grid-cols-1 sm:grid-cols-12 gap-2 mt-2">
-              <select className={FIELD + " sm:col-span-5 !mt-0"} disabled={!whereSet} value={l.account}
-                onChange={(e) => setLine(i, { account: e.target.value })}>
-                <option value="">-</option>
-                {expenseAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>{accountLabel(a, lang)}</option>
-                ))}
-              </select>
+              <AccountSearch className="sm:col-span-5" disabled={!whereSet} value={l.account}
+                options={expenseAccounts.map((a) => ({ id: a.id, label: accountLabel(a, lang) }))}
+                onChange={(id) => setLine(i, { account: id })} />
               <input className={FIELD + " sm:col-span-4 !mt-0"} disabled={!whereSet} placeholder={t("fin_note")}
                 value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} />
               <input type="number" min={0} className={FIELD + " sm:col-span-2 !mt-0"} disabled={!whereSet}
