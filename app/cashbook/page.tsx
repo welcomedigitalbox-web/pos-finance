@@ -49,6 +49,7 @@ export default function CashbookPage() {
   const [memo, setMemo] = useState("");
   const [reclassRow, setReclassRow] = useState<LedgerRow | null>(null);
   const [reclassId, setReclassId] = useState("");
+  const [posMap, setPosMap] = useState<Record<string, { memo: string; source_type: string }>>({});
 
   useEffect(() => {
     if (profile && !hasPermission(profile, "fin-cashbook")) router.replace("/");
@@ -94,6 +95,24 @@ export default function CashbookPage() {
     });
     if (error) showToast("❌ " + error.message);
     setRows((data as LedgerRow[]) || []);
+    const cashIds = ((data as LedgerRow[]) || [])
+      .filter((r) => r.journal_type === "cashbook")
+      .map((r) => r.journal_id);
+    if (cashIds.length > 0) {
+      const { data: js } = await supabase
+        .from("fin_journals")
+        .select("id, memo, source_type")
+        .in("id", cashIds);
+      const m: Record<string, { memo: string; source_type: string }> = {};
+      for (const j of (js as { id: string; memo: string | null; source_type: string | null }[]) || []) {
+        if (j.source_type === "pos_cash_out" || j.source_type === "pos_cash_in") {
+          m[j.id] = { memo: j.memo || "", source_type: j.source_type };
+        }
+      }
+      setPosMap(m);
+    } else {
+      setPosMap({});
+    }
     setLoading(false);
   }
 
@@ -157,7 +176,7 @@ export default function CashbookPage() {
     await load();
   }
 
-  const isPosReview = (r: LedgerRow) => /^\[(REVIEW|OK)/.test(r.memo || "");
+  const isPosReview = (r: LedgerRow) => !!posMap[r.journal_id];
 
   async function saveReclass() {
     const contra = accounts.find((a) => a.id === reclassId);
@@ -293,7 +312,7 @@ export default function CashbookPage() {
                   <td className="px-3 py-2 whitespace-nowrap">{r.journal_date}</td>
                   <td className="px-3 py-2 font-mono text-xs">{r.journal_no}</td>
                   <td className="px-3 py-2 text-slate-500">{r.journal_type}</td>
-                  <td className="px-3 py-2">{r.memo || r.party_name || "-"}</td>
+                  <td className="px-3 py-2">{posMap[r.journal_id]?.memo || r.memo || r.party_name || "-"}</td>
                   <td className="px-3 py-2 text-right text-green-700">{fmtNum(r.debit)}</td>
                   <td className="px-3 py-2 text-right text-orange-700">{fmtNum(r.credit)}</td>
                   <td className="px-3 py-2 text-right font-medium">{fmtNum(r.running_balance)}</td>
