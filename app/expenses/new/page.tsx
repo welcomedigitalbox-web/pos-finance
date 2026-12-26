@@ -90,6 +90,13 @@ export default function NewExpensePage() {
   const [payAccount, setPayAccount] = useState("");
   const [method, setMethod] = useState("cash");
   const [files, setFiles] = useState<File[]>([]);
+  // Names already used on Staff advance, so the same person is spelt the same way.
+  const [staffNames, setStaffNames] = useState<string[]>([]);
+  useEffect(() => {
+    supabase.from("fin_staff_advance_balance").select("staff").then(({ data }) => {
+      setStaffNames(((data as { staff: string }[]) || []).map((r) => r.staff).filter(Boolean).sort());
+    });
+  }, []);
 
   // Head-office costs have no shop, so the department is the cost centre.
   useEffect(() => {
@@ -251,8 +258,11 @@ export default function NewExpensePage() {
           </select>
         </div>
         <div>
-          <label className="text-sm text-slate-600">{t("fin_party")}</label>
-          <input className={FIELD} disabled={!whereSet} value={payee} onChange={(e) => setPayee(e.target.value)} />
+          <label className="text-sm text-slate-600">Staff Name</label>
+          <input className={FIELD} list="staff-names" disabled={!whereSet} value={payee} onChange={(e) => setPayee(e.target.value)} />
+          <datalist id="staff-names">
+            {staffNames.map((n) => (<option key={n} value={n} />))}
+          </datalist>
         </div>
 
         <div className="sm:col-span-3 border-t border-slate-100 pt-4">
