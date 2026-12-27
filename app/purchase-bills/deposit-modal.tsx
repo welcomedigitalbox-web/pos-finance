@@ -109,6 +109,47 @@ export default function DepositModal({
     }
   }
 
+  type Req = { id: string; amount: number; request_date: string; source: string; staff: string | null; note: string | null; file_path: string | null; suppliers: { name: string } | null };
+  const [reqs, setReqs] = useState<Req[]>([]);
+  const [reqAcc, setReqAcc] = useState<Record<string, string>>({});
+
+  async function loadReqs() {
+    const { data } = await supabase
+      .from("supplier_deposit_requests")
+      .select("id,amount,request_date,source,staff,note,file_path,suppliers(name)")
+      .eq("status", "pending")
+      .order("requested_at");
+    setReqs((data as unknown as Req[]) || []);
+  }
+  useEffect(() => { loadReqs(); }, []);
+
+  async function viewReq(path: string | null) {
+    if (!path) return;
+    const w = window.open("", "_blank");
+    const { data } = await supabase.storage.from("po-docs").createSignedUrl(path, 3600);
+    if (data?.signedUrl && w) w.location.href = data.signedUrl;
+    else if (w) w.close();
+  }
+
+  async function confirmReq(r: Req) {
+    setErr("");
+    const { error } = await supabase.rpc("confirm_supplier_deposit", {
+      p_id: r.id, p_account: r.source === "staff" ? null : reqAcc[r.id] || account || null, p_staff: null,
+    });
+    if (error) return setErr(errorText(error));
+    onDone(`Deposit ${fmtMMK(r.amount)} confirmed`);
+    await loadReqs();
+    await loadOpen();
+  }
+
+  async function rejectReq(r: Req) {
+    const why = window.prompt("Why is it rejected?");
+    if (!why || !why.trim()) return;
+    const { error } = await supabase.rpc("reject_supplier_deposit", { p_id: r.id, p_reason: why.trim() });
+    if (error) return setErr(errorText(error));
+    await loadReqs();
+  }
+
   const sorted = Object.entries(suppliers).sort((a, b) => a[1].localeCompare(b[1]));
 
   return (
@@ -195,6 +236,34 @@ export default function DepositModal({
             {busy ? "..." : "Record deposit"}
           </button>
         </div>
+
+        {reqs.length > 0 && (
+          <div className="mb-5">
+            <h4 className="font-semibold text-sm mb-2">Requested by merchandising, waiting for you</h4>
+            {reqs.map((r) => (
+              <div key={r.id} className="border border-amber-200 bg-amber-50 rounded-xl p-3 mb-2 text-sm">
+                <div className="flex justify-between font-medium">
+                  <span>{r.suppliers?.name}</span><span>{fmtMMK(r.amount)}</span>
+                </div>
+                <div className="text-xs text-slate-500">
+                  {r.request_date} · {r.source === "staff" ? "advance of " + (r.staff || "?") : r.source === "bank" ? "bank transfer" : "cash"}
+                  {r.note ? " · " + r.note : ""}
+                </div>
+                <div className="flex items-center gap-2 mt-2">
+                  <button onClick={() => viewReq(r.file_path)} className="text-xs underline">📎 Receipt</button>
+                  {r.source !== "staff" && (
+                    <select className="border border-slate-200 rounded px-2 py-1 text-xs" value={reqAcc[r.id] || account}
+                      onChange={(e) => setReqAcc({ ...reqAcc, [r.id]: e.target.value })}>
+                      {accounts.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}
+                    </select>
+                  )}
+                  <button onClick={() => confirmReq(r)} className="ml-auto bg-green-600 text-white text-xs px-3 py-1 rounded-lg">Confirm</button>
+                  <button onClick={() => rejectReq(r)} className="border border-slate-300 text-xs px-3 py-1 rounded-lg">Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <h4 className="font-semibold text-sm mb-2">Deposits waiting for a bill</h4>
         <div className="border border-slate-200 rounded-xl overflow-x-auto">
