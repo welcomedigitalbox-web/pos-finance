@@ -69,6 +69,7 @@ export default function FinancePurchaseBillsPage() {
   const [toast, setToast] = useState("");
 
   const [open, setOpen] = useState<Bill | null>(null);
+  const [billFiles, setBillFiles] = useState<{ id: string; file_path: string; file_name: string }[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [billing, setBilling] = useState<Billing | null>(null);
   // The supplier's own paperwork, attached to the order by merchandising.
@@ -157,6 +158,15 @@ export default function FinancePurchaseBillsPage() {
     setDeposits([]);
     setDepSel({});
     setLeftToPay(null);
+    setBillFiles([]);
+    supabase
+      .from("purchase_invoice_files")
+      .select("id,file_path,file_name")
+      .eq("invoice_id", b.id)
+      .order("created_at")
+      .then(({ data }) =>
+        setBillFiles((data as { id: string; file_path: string; file_name: string }[]) || [])
+      );
     if (b.status === "approved" && b.voucher_id) {
       supabase
         .from("fin_vouchers")
@@ -444,6 +454,23 @@ export default function FinancePurchaseBillsPage() {
               </div>
             )}
 
+            {billFiles.length > 0 && (
+              <div className="border border-slate-200 rounded-lg px-3 py-2 mb-4">
+                <div className="text-xs text-slate-500 mb-1.5">Supplier&rsquo;s bill</div>
+                <div className="flex flex-wrap gap-2">
+                  {billFiles.map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => openDoc(f.file_path)}
+                      className="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-white hover:border-blue-300"
+                    >
+                      📎 {f.file_name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {docs.length > 0 && (
               <div className="border border-slate-200 rounded-lg px-3 py-2 mb-4">
                 <div className="text-xs text-slate-500 mb-1.5">
@@ -464,7 +491,7 @@ export default function FinancePurchaseBillsPage() {
               </div>
             )}
 
-            {open.po_id && docs.length === 0 && (
+            {docs.length === 0 && billFiles.length === 0 && (
               <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2 mb-4 text-xs">
                 No invoice or delivery note is attached to this order. Ask
                 merchandising to attach the supplier&rsquo;s paperwork before you pay.
