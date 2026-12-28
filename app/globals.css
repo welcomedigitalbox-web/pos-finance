@@ -1,7 +1,25 @@
 @import "tailwindcss";
 
+/* Edu Baby House (EBH) brand: the logo orange is #FF7302 (500). The screens
+   are written with Tailwind's blue-*, so the blue scale is pointed at the
+   orange scale here and every button, link and highlight follows. 600 and
+   700 are deeper on purpose so white button text and small links stay readable. */
+@theme {
+  --color-blue-50: #fff6ee;
+  --color-blue-100: #ffe8d4;
+  --color-blue-200: #ffcfa8;
+  --color-blue-300: #ffb072;
+  --color-blue-400: #ff9340;
+  --color-blue-500: #ff7302;
+  --color-blue-600: #d9540a;
+  --color-blue-700: #b13a0a;
+  --color-blue-800: #8f2f0b;
+  --color-blue-900: #702a0f;
+  --color-blue-950: #3d1405;
+}
+
 :root {
-  --background: #ffffff;
+  --background: #fffaf5;
   --foreground: #171717;
 }
 
