@@ -13,6 +13,7 @@ export type PageKey =
   | "fin-methods"
   | "fin-closing"
   | "fin-pl"
+  | "fin-report-center"
   | "fin-transfers"
   | "fin-payments"
   | "fin-receivables"
@@ -104,6 +105,8 @@ export function applyRolePages(keys: string[]) {
 export function hasPermission(profile: FinanceUserLike | null, key: PageKey): boolean {
   if (!profile) return false;
   if (key === "fin-users") return profile.role === "fin_admin";
+  if (key === "fin-report-center") return true; // every finance account; individual reports are blocked in the page
+
   if (FULL_ACCESS_ROLES.includes(profile.role)) return true;
   if (ROLE_PAGES.has(key)) return true;
   return profile.permissions?.includes(key) ?? false;
