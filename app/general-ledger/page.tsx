@@ -15,7 +15,7 @@ function yearStart() {
 
 function GeneralLedgerBody() {
   const { profile } = useAuth();
-  const { storeId, stores } = useStore();
+  const { stores } = useStore();
   const { t, lang } = useLanguage();
   const router = useRouter();
   const params = useSearchParams();
@@ -25,7 +25,7 @@ function GeneralLedgerBody() {
   const [rows, setRows] = useState<LedgerRow[]>([]);
   const [from, setFrom] = useState(yearStart());
   const [to, setTo] = useState(today());
-  const [scope, setScope] = useState<"all" | "store">("all");
+  const [storeSel, setStoreSel] = useState("");
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState("");
 
@@ -45,7 +45,7 @@ function GeneralLedgerBody() {
     }
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId, from, to, scope, storeId]);
+  }, [accountId, from, to, storeSel]);
 
   if (!profile || !hasPermission(profile, "fin-ledger")) return null;
 
@@ -55,7 +55,7 @@ function GeneralLedgerBody() {
       p_account_id: accountId,
       p_from: from || null,
       p_to: to || null,
-      p_store: scope === "store" ? storeId || null : null,
+      p_store: storeSel || null,
     });
     if (error) {
       setToast("❌ " + error.message);
@@ -68,7 +68,6 @@ function GeneralLedgerBody() {
   const account = accounts.find((a) => a.id === accountId) || null;
   const accName = (a: FinAccount) => (lang === "my" && a.name_my ? a.name_my : a.name);
   const storeName = (id: string | null) => (id ? stores.find((s) => s.id === id)?.name || id : "-");
-  const storeLabel = stores.find((s) => s.id === storeId)?.name || storeId;
 
   const totalDebit = useMemo(() => rows.reduce((s, r) => s + Number(r.debit || 0), 0), [rows]);
   const totalCredit = useMemo(() => rows.reduce((s, r) => s + Number(r.credit || 0), 0), [rows]);
@@ -102,10 +101,10 @@ function GeneralLedgerBody() {
         </div>
         <div>
           <label className="text-xs text-slate-500">{t("fin_store")}</label>
-          <select value={scope} onChange={(e) => setScope(e.target.value as "all" | "store")}
+          <select value={storeSel} onChange={(e) => setStoreSel(e.target.value)}
             className="block border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1">
-            <option value="all">{t("fin_all")}</option>
-            <option value="store">{storeLabel}</option>
+            <option value="">{t("fin_all")}</option>
+            {stores.map((s) => <option key={s.id} value={s.id}>{s.name || s.id}</option>)}
           </select>
         </div>
       </div>

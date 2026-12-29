@@ -28,7 +28,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function TrialBalancePage() {
   const { profile } = useAuth();
-  const { storeId, stores } = useStore();
+  const { stores } = useStore();
   const { t, lang } = useLanguage();
   const router = useRouter();
 
@@ -36,7 +36,7 @@ export default function TrialBalancePage() {
   const [loading, setLoading] = useState(true);
   const [from, setFrom] = useState(yearStart());
   const [to, setTo] = useState(today());
-  const [scope, setScope] = useState<"all" | "store">("all");
+  const [storeSel, setStoreSel] = useState("");
   const [toast, setToast] = useState("");
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export default function TrialBalancePage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, scope, storeId]);
+  }, [from, to, storeSel]);
 
   if (!profile || !hasPermission(profile, "fin-trial-balance")) return null;
 
@@ -56,7 +56,7 @@ export default function TrialBalancePage() {
     const { data, error } = await supabase.rpc("fin_trial_balance", {
       p_from: from || null,
       p_to: to || null,
-      p_store: scope === "store" ? storeId || null : null,
+      p_store: storeSel || null,
     });
     if (error) {
       setToast("❌ " + error.message);
@@ -87,7 +87,6 @@ export default function TrialBalancePage() {
   const totalCredit = useMemo(() => rows.reduce((s, r) => s + Number(r.credit || 0), 0), [rows]);
   const balanced = round2(totalDebit) === round2(totalCredit);
 
-  const storeLabel = stores.find((s) => s.id === storeId)?.name || storeId;
 
   return (
     <div className="pt-4">
@@ -106,10 +105,10 @@ export default function TrialBalancePage() {
         </div>
         <div>
           <label className="text-xs text-slate-500">{t("fin_store")}</label>
-          <select value={scope} onChange={(e) => setScope(e.target.value as "all" | "store")}
+          <select value={storeSel} onChange={(e) => setStoreSel(e.target.value)}
             className="block border border-slate-200 rounded-lg px-3 py-2 text-sm mt-1">
-            <option value="all">{t("fin_all")}</option>
-            <option value="store">{storeLabel}</option>
+            <option value="">{t("fin_all")}</option>
+            {stores.map((s) => <option key={s.id} value={s.id}>{s.name || s.id}</option>)}
           </select>
         </div>
         <span className={`px-3 py-1.5 rounded-lg text-sm font-medium ${
