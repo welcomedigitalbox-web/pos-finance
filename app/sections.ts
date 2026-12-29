@@ -118,6 +118,7 @@ export const SECTIONS: Section[] = [
     tabs: [
       { key: "fin-trial-balance", href: "/trial-balance", labelKey: "nav_finTrialBalance" },
       { key: "fin-pl", href: "/pl", labelKey: "nav_finPL" },
+      { key: "fin-pl", href: "/financial-reports", labelKey: "nav_finReports" },
       { key: "fin-ledger", href: "/general-ledger", labelKey: "nav_finLedger" },
       { key: "fin-report-center", href: "/report-center", labelKey: "nav_finReportCenter" },
     ],
