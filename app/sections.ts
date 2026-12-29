@@ -81,6 +81,7 @@ export const SECTIONS: Section[] = [
       { key: "fin-payables", href: "/payables", labelKey: "nav_finPayables" },
       { key: "fin-payments", href: "/payments/out", labelKey: "fin_paidTitle" },
       { key: "fin-suppliers", href: "/suppliers", labelKey: "nav_finSuppliers" },
+      { key: "fin-payables", href: "/return-out", labelKey: "nav_finReturnOut" },
     ],
   },
   {
