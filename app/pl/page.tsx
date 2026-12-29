@@ -49,8 +49,14 @@ export default function PLPage() {
   }
 
   const T = pl?.totals;
-  const inc = n(T?.income), cogs = n(T?.cogs), exp = n(T?.expense);
-  const pInc = n(T?.prev_income), pCogs = n(T?.prev_cogs), pExp = n(T?.prev_expense);
+  // A "Cost of Goods Sold" expense account posted in the books belongs in cost of goods,
+  // not in operating expenses.
+  const isCogs = (l: Line) => /cost of goods|\bcogs\b/i.test(l.name);
+  const cogsAcc = (pl?.expense || []).filter(isCogs);
+  const cogsAccNow = cogsAcc.reduce((s, l) => s + n(l.amount), 0);
+  const cogsAccPrev = cogsAcc.reduce((s, l) => s + n(l.prev), 0);
+  const inc = n(T?.income), cogs = n(T?.cogs) + cogsAccNow, exp = n(T?.expense) - cogsAccNow;
+  const pInc = n(T?.prev_income), pCogs = n(T?.prev_cogs) + cogsAccPrev, pExp = n(T?.prev_expense) - cogsAccPrev;
   const gp = inc - cogs, pGp = pInc - pCogs;
   const net = gp - exp, pNet = pGp - pExp;
   const storeName = (id: string) => (id === "-" ? "-" : stores.find((s) => s.id === id)?.name || id);
@@ -134,7 +140,8 @@ export default function PLPage() {
     </tr>
   );
   const incLines = (pl?.income || []).filter((l) => n(l.amount) || n(l.prev));
-  const expLines = (pl?.expense || []).filter((l) => n(l.amount) || n(l.prev));
+  const expLines = (pl?.expense || []).filter((l) => !isCogs(l) && (n(l.amount) || n(l.prev)));
+  const cogsLines = cogsAcc.filter((l) => n(l.amount) || n(l.prev));
   const scope = store ? storeName(store) : "All stores";
 
   return (
@@ -174,6 +181,7 @@ export default function PLPage() {
               <Tot label="Total income" now={inc} before={pInc} />
 
               <Sec title="Cost of goods sold" />
+              {cogsLines.map((l) => <Ln key={l.code} l={l} />)}
               <Tot label="Total cost of goods sold" now={cogs} before={pCogs} />
 
               <Tot label="Gross profit" now={gp} before={pGp} strong />
