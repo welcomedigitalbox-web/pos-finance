@@ -56,6 +56,7 @@ export default function FinancialReportsPage() {
   const [from, setFrom] = useState(jan);
   const [to, setTo] = useState(today());
   const [cmp, setCmp] = useState("");
+  const [hideEmpty, setHideEmpty] = useState(false);
   const [cFrom, setCFrom] = useState(today().slice(0, 4) + "-01-01");
   const [cTo, setCTo] = useState(today());
   const [third, setThird] = useState<TB[]>([]);
@@ -120,7 +121,7 @@ export default function FinancialReportsPage() {
         const all = await Promise.all(ms.map((m) => tb(m.from, m.to)));
         const mc = ms.map((m, i) => ({ label: m.label, rows: all[i] }));
         const used = mc.filter((c) => c.rows.some((r) => (r.type === "income" || r.type === "expense") && (r.debit || r.credit)));
-        setCols(used.length ? used : mc);
+        setCols(hideEmpty && used.length ? used : mc);
         setMain([]); setPrev([]);
       }
       setShown({ kind, from, to, cmp, cFrom, cTo, store, printed: new Date().toLocaleString("sv-SE", { timeZone: "Asia/Yangon" }) });
@@ -468,7 +469,7 @@ export default function FinancialReportsPage() {
   }
 
   return (
-    <div className="pt-4 max-w-6xl print:max-w-none">
+    <div className="pt-4 w-full print:max-w-none">
       <div className="flex flex-wrap items-end gap-2 mb-4 print:hidden">
         <select className={FIELD} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
           {REPORTS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
@@ -485,6 +486,12 @@ export default function FinancialReportsPage() {
           <label className="text-xs text-slate-500 flex items-center gap-1">
             Compare with
             <input type="date" className={FIELD} value={cmp} onChange={(e) => setCmp(e.target.value)} />
+          </label>
+        )}
+        {(kind === "plm" || kind === "inc" || kind === "exp") && (
+          <label className="text-xs text-slate-500 flex items-center gap-1">
+            <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} />
+            Hide empty months
           </label>
         )}
         {kind === "top" && (
