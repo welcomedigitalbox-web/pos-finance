@@ -7,7 +7,7 @@ import { useAuth } from "@/app/auth-context";
 import { useStore } from "@/app/store-context";
 import { useLanguage } from "@/app/language-context";
 import { hasPermission } from "@/app/permissions";
-import { fmtMMK, today } from "@/lib/finance";
+import { today } from "@/lib/finance";
 
 type Line = { code: string; name: string; amount: number; prev: number };
 type StoreRow = { store: string; sales: number; prev_sales: number; expenses: number; net: number };
@@ -26,6 +26,8 @@ function monthStart() {
 }
 const n = (v: unknown) => Number(v || 0);
 const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
+const acc = (v: number) => (Math.abs(v) < 0.5 ? "-" : v < 0 ? "(" + Math.round(Math.abs(v)).toLocaleString() + ")" : Math.round(v).toLocaleString());
+const chg = (now: number, before: number) => (before ? (((now - before) / Math.abs(before)) * 100).toFixed(1) + "%" : "");
 const FIELD = "border border-slate-200 rounded-lg px-3 py-2 text-sm";
 
 export default function PLPage() {
@@ -109,214 +111,149 @@ export default function PLPage() {
     XLSX.writeFile(wb, "profit-and-loss-" + from + "-to-" + to + ".xlsx");
   }
 
-  const Row = ({ label, now, before, bold, tone }:
-    { label: string; now: number; before: number; bold?: boolean; tone?: string }) => (
-    <tr className={"border-t border-slate-100 " + (bold ? "font-semibold bg-slate-50" : "")}>
-      <td className="px-3 py-2">{label}</td>
-      <td className={"px-3 py-2 text-right " + (tone || "")}>{fmtMMK(now)}</td>
-      <td className="px-3 py-2 text-right text-slate-400">{fmtMMK(before)}</td>
-      <td className="px-3 py-2 text-right"><Delta now={now} before={before} /></td>
+  const TDN = "px-3 py-1 text-right tabular-nums whitespace-nowrap";
+  const Sec = ({ title }: { title: string }) => (
+    <tr><td colSpan={5} className="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase text-slate-500">{title}</td></tr>
+  );
+  const Tot = ({ label, now, before, strong }: { label: string; now: number; before: number; strong?: boolean }) => (
+    <tr className={"border-t " + (strong ? "border-t-2 border-slate-800 font-bold" : "border-slate-300 font-semibold")}>
+      <td className="px-3 py-1.5">{label}</td>
+      <td className={TDN}>{acc(now)}</td>
+      <td className={TDN + " text-slate-500 font-normal"}>{inc ? ((now / inc) * 100).toFixed(1) + "%" : ""}</td>
+      <td className={TDN + " text-slate-500"}>{acc(before)}</td>
+      <td className={TDN + " text-slate-500 font-normal"}>{chg(now, before)}</td>
     </tr>
   );
+  const Ln = ({ l }: { l: Line }) => (
+    <tr>
+      <td className="px-3 py-1 pl-6 text-slate-700">{l.name}</td>
+      <td className={TDN}>{acc(n(l.amount))}</td>
+      <td className={TDN + " text-slate-400"}>{inc ? ((n(l.amount) / inc) * 100).toFixed(1) + "%" : ""}</td>
+      <td className={TDN + " text-slate-500"}>{acc(n(l.prev))}</td>
+      <td className={TDN + " text-slate-400"}>{chg(n(l.amount), n(l.prev))}</td>
+    </tr>
+  );
+  const incLines = (pl?.income || []).filter((l) => n(l.amount) || n(l.prev));
+  const expLines = (pl?.expense || []).filter((l) => n(l.amount) || n(l.prev));
+  const scope = store ? storeName(store) : "All stores";
 
   return (
-    <div className="pt-4 max-w-5xl print:max-w-none">
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-4 print:hidden">
-        <h2 className="font-semibold text-lg">{t("nav_finPL")}</h2>
-        <div className="flex flex-wrap items-end gap-2">
-          <input type="date" className={FIELD} value={from} onChange={(e) => setFrom(e.target.value)} />
-          <input type="date" className={FIELD} value={to} onChange={(e) => setTo(e.target.value)} />
-          <select className={FIELD} value={store} onChange={(e) => setStore(e.target.value)}>
-            <option value="">{t("fin_store")}: All</option>
-            {stores.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
-          </select>
-          <button onClick={toExcel} className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium">
-            Excel
-          </button>
-          <button onClick={() => window.print()} className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium">
-            PDF
-          </button>
-        </div>
+    <div className="pt-4 max-w-4xl print:max-w-none">
+      <div className="flex flex-wrap items-end justify-end gap-2 mb-4 print:hidden">
+        <input type="date" className={FIELD} value={from} onChange={(e) => setFrom(e.target.value)} />
+        <input type="date" className={FIELD} value={to} onChange={(e) => setTo(e.target.value)} />
+        <select className={FIELD} value={store} onChange={(e) => setStore(e.target.value)}>
+          <option value="">{t("fin_store")}: All</option>
+          {stores.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+        </select>
+        <button onClick={toExcel} className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium">Excel</button>
+        <button onClick={() => window.print()} className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium">Print</button>
       </div>
 
-      <div className="hidden print:block mb-4">
-        <h2 className="font-semibold text-lg">Profit & Loss</h2>
-        <p className="text-sm text-slate-500">{from} — {to} · {store ? storeName(store) : "All stores"}</p>
+      <div className="bg-white border border-slate-200 rounded-lg p-6 print:border-0 print:p-0">
+        <div className="text-center mb-5">
+          <div className="font-bold text-lg">Edu Baby Shop</div>
+          <div className="font-semibold">Profit &amp; Loss Statement</div>
+          <div className="text-xs text-slate-500">For the period {from} to {to} · {scope} · All amounts in MMK</div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[600px]">
+            <thead>
+              <tr className="border-b-2 border-slate-800 text-xs text-slate-600">
+                <th className="text-left px-3 py-2 font-semibold">Account</th>
+                <th className="text-right px-3 py-2 font-semibold">This period</th>
+                <th className="text-right px-3 py-2 font-semibold">% of sales</th>
+                <th className="text-right px-3 py-2 font-semibold">Previous period</th>
+                <th className="text-right px-3 py-2 font-semibold">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              <Sec title="Income" />
+              {incLines.map((l) => <Ln key={l.code} l={l} />)}
+              <Tot label="Total income" now={inc} before={pInc} />
+
+              <Sec title="Cost of goods sold" />
+              <Tot label="Total cost of goods sold" now={cogs} before={pCogs} />
+
+              <Tot label="Gross profit" now={gp} before={pGp} strong />
+
+              <Sec title="Operating expenses" />
+              {expLines.map((l) => <Ln key={l.code} l={l} />)}
+              <Tot label="Total operating expenses" now={exp} before={pExp} />
+
+              <tr><td colSpan={5} className="py-2" /></tr>
+              <Tot label="Net profit" now={net} before={pNet} strong />
+            </tbody>
+          </table>
+        </div>
+
+        {!cogs && inc > 0 && (
+          <p className="text-xs text-amber-700 mt-4">
+            Note: no cost of goods sold is posted for this period, so gross profit and net profit are overstated.
+          </p>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">Sales</div>
-          <div className="text-lg font-bold mt-1">{fmtMMK(inc)}</div>
-          <Delta now={inc} before={pInc} />
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">Cost of goods</div>
-          <div className="text-lg font-bold mt-1 text-orange-700">{fmtMMK(cogs)}</div>
-          {cogs ? <Delta now={cogs} before={pCogs} /> : <div className="text-xs text-slate-400">waiting on product costs</div>}
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">Gross profit</div>
-          <div className="text-lg font-bold mt-1">{fmtMMK(gp)}</div>
-          <div className="text-xs text-slate-500">Margin {pct(gp, inc).toFixed(1)}%</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">Markup</div>
-          <div className="text-lg font-bold mt-1">{cogs ? pct(gp, cogs).toFixed(1) + "%" : "-"}</div>
-          <div className="text-xs text-slate-500">on cost</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-3">
-          <div className="text-xs text-slate-500 uppercase">Net profit</div>
-          <div className={"text-lg font-bold mt-1 " + (net >= 0 ? "text-green-700" : "text-red-600")}>
-            {fmtMMK(net)}
-          </div>
-          <div className="text-xs text-slate-500">Margin {pct(net, inc).toFixed(1)}%</div>
-        </div>
-      </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto mb-6">
-        <table className="w-full text-sm min-w-[560px]">
-          <thead className="bg-slate-50 text-slate-500">
-            <tr>
-              <th className="text-left px-3 py-2">Profit and loss</th>
-              <th className="text-right px-3 py-2">This period</th>
-              <th className="text-right px-3 py-2">Previous</th>
-              <th className="text-right px-3 py-2">Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            <Row label="Sales" now={inc} before={pInc} />
-            <Row label="Cost of goods" now={cogs} before={pCogs} />
-            <Row label="Gross profit" now={gp} before={pGp} bold />
-            <Row label="Expenses" now={exp} before={pExp} />
-            <Row label="Net profit" now={net} before={pNet} bold
-              tone={net >= 0 ? "text-green-700" : "text-red-600"} />
-          </tbody>
-        </table>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
-        <div>
-          <h3 className="font-semibold mb-2">By channel</h3>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="text-left px-3 py-2">Channel</th>
-                  <th className="text-right px-3 py-2">Orders</th>
-                  <th className="text-right px-3 py-2">Sales</th>
-                  <th className="text-right px-3 py-2">Change</th>
-                </tr>
+      <details className="mt-6 print:hidden" open>
+        <summary className="cursor-pointer font-semibold text-sm mb-3">Analysis</summary>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Sales by channel</h3>
+            <table className="w-full text-sm border-t border-slate-300">
+              <thead className="text-xs text-slate-500">
+                <tr><th className="text-left py-1.5">Channel</th><th className="text-right py-1.5">Orders</th><th className="text-right py-1.5">Sales</th><th className="text-right py-1.5">Change</th></tr>
               </thead>
               <tbody>
                 {(pl?.by_channel || []).map((r) => (
                   <tr key={r.channel} className="border-t border-slate-100">
-                    <td className="px-3 py-2">{r.channel}</td>
-                    <td className="px-3 py-2 text-right text-slate-500">{r.orders}</td>
-                    <td className="px-3 py-2 text-right font-medium">{fmtMMK(r.sales)}</td>
-                    <td className="px-3 py-2 text-right"><Delta now={n(r.sales)} before={n(r.prev_sales)} /></td>
+                    <td className="py-1.5">{r.channel}</td>
+                    <td className="py-1.5 text-right tabular-nums text-slate-500">{r.orders}</td>
+                    <td className="py-1.5 text-right tabular-nums">{acc(n(r.sales))}</td>
+                    <td className="py-1.5 text-right"><Delta now={n(r.sales)} before={n(r.prev_sales)} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div>
-          <h3 className="font-semibold mb-2">By store</h3>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="text-left px-3 py-2">Store</th>
-                  <th className="text-right px-3 py-2">Sales</th>
-                  <th className="text-right px-3 py-2">Expenses</th>
-                  <th className="text-right px-3 py-2">Net</th>
-                </tr>
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Result by store</h3>
+            <table className="w-full text-sm border-t border-slate-300">
+              <thead className="text-xs text-slate-500">
+                <tr><th className="text-left py-1.5">Store</th><th className="text-right py-1.5">Sales</th><th className="text-right py-1.5">Expenses</th><th className="text-right py-1.5">Net</th></tr>
               </thead>
               <tbody>
                 {(pl?.by_store || []).map((r) => (
                   <tr key={r.store} className="border-t border-slate-100">
-                    <td className="px-3 py-2">{storeName(r.store)}</td>
-                    <td className="px-3 py-2 text-right">{fmtMMK(r.sales)}</td>
-                    <td className="px-3 py-2 text-right text-orange-700">{fmtMMK(r.expenses)}</td>
-                    <td className={"px-3 py-2 text-right font-medium " +
-                      (n(r.net) >= 0 ? "text-green-700" : "text-red-600")}>{fmtMMK(r.net)}</td>
+                    <td className="py-1.5">{storeName(r.store)}</td>
+                    <td className="py-1.5 text-right tabular-nums">{acc(n(r.sales))}</td>
+                    <td className="py-1.5 text-right tabular-nums">{acc(n(r.expenses))}</td>
+                    <td className="py-1.5 text-right tabular-nums font-medium">{acc(n(r.net))}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
-      </div>
-
-      <div className="mb-6">
-        <h3 className="font-semibold mb-2">Where the orders came from</h3>
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-xl">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-500">
-              <tr>
-                <th className="text-left px-3 py-2">Source</th>
-                <th className="text-right px-3 py-2">Orders</th>
-                <th className="text-right px-3 py-2">Sales</th>
-                <th className="text-right px-3 py-2">Share</th>
-              </tr>
+        <div className="mt-5 max-w-xl">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Orders by source</h3>
+          <table className="w-full text-sm border-t border-slate-300">
+            <thead className="text-xs text-slate-500">
+              <tr><th className="text-left py-1.5">Source</th><th className="text-right py-1.5">Orders</th><th className="text-right py-1.5">Sales</th><th className="text-right py-1.5">Share</th></tr>
             </thead>
             <tbody>
               {(pl?.by_source || []).map((r) => (
                 <tr key={r.source} className="border-t border-slate-100">
-                  <td className="px-3 py-2 capitalize">{r.source}</td>
-                  <td className="px-3 py-2 text-right text-slate-500">{r.orders}</td>
-                  <td className="px-3 py-2 text-right font-medium">{fmtMMK(r.sales)}</td>
-                  <td className="px-3 py-2 text-right text-slate-500">{pct(n(r.sales), inc).toFixed(1)}%</td>
+                  <td className="py-1.5 capitalize">{r.source}</td>
+                  <td className="py-1.5 text-right tabular-nums text-slate-500">{r.orders}</td>
+                  <td className="py-1.5 text-right tabular-nums">{acc(n(r.sales))}</td>
+                  <td className="py-1.5 text-right tabular-nums text-slate-500">{pct(n(r.sales), inc).toFixed(1)}%</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div>
-          <h3 className="font-semibold mb-2">Income accounts</h3>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
-              <tbody>
-                {(pl?.income || []).map((l) => (
-                  <tr key={l.code} className="border-t border-slate-100 first:border-t-0">
-                    <td className="px-3 py-2 text-xs text-slate-400">{l.code}</td>
-                    <td className="px-3 py-2">{l.name}</td>
-                    <td className="px-3 py-2 text-right">{fmtMMK(l.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div>
-          <h3 className="font-semibold mb-2">Expense accounts</h3>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
-              <tbody>
-                {(pl?.expense || []).map((l) => (
-                  <tr key={l.code} className="border-t border-slate-100 first:border-t-0">
-                    <td className="px-3 py-2 text-xs text-slate-400">{l.code}</td>
-                    <td className="px-3 py-2">{l.name}</td>
-                    <td className="px-3 py-2 text-right">{fmtMMK(l.amount)}</td>
-                  </tr>
-                ))}
-                {(pl?.expense || []).length === 0 && (
-                  <tr><td className="px-3 py-6 text-center text-slate-400" colSpan={3}>{t("fin_empty")}</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <p className="text-xs text-slate-400 mt-4">
-        Cost of goods arrives with the product costs; until then margin and markup read as zero.
-      </p>
+      </details>
     </div>
   );
 }
