@@ -36,7 +36,7 @@ export default function Nav() {
       )}
 
       <aside
-        className={`fixed top-0 left-0 h-screen z-50 sm:z-30 w-56 bg-white border-r border-slate-200 flex flex-col py-3 overflow-y-auto transition-transform duration-200 ${
+        className={`print:hidden fixed top-0 left-0 h-screen z-50 sm:z-30 w-56 bg-white border-r border-slate-200 flex flex-col py-3 overflow-y-auto transition-transform duration-200 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full sm:translate-x-0"
         }`}
       >
@@ -65,8 +65,8 @@ export default function Nav() {
         </div>
       </aside>
 
-      <div className="sm:ml-56">
-        <div className="sticky top-0 z-20 bg-white border-b border-slate-200">
+      <div className="sm:ml-56 print:ml-0">
+        <div className="print:hidden sticky top-0 z-20 bg-white border-b border-slate-200">
           <div className="px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button className="sm:hidden text-xl leading-none shrink-0" onClick={() => setMobileOpen(true)}>

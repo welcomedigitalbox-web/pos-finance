@@ -51,7 +51,7 @@ body {
 }
 
 @media print {
-  body * {
+  body:has(#receipt-print) * {
     visibility: hidden;
   }
   #receipt-print,
@@ -78,7 +78,7 @@ body {
     size: A4;
     margin: 14mm;
   }
-  body * {
+  body:has(.po-print) * {
     visibility: hidden;
   }
   .po-print,

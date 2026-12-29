@@ -20,7 +20,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <AuthProvider>
             <StoreProvider>
               <Nav />
-              <main className="sm:ml-56 px-4 sm:px-6 pb-16 overflow-x-hidden">
+              <main className="sm:ml-56 print:ml-0 print:px-0 px-4 sm:px-6 pb-16 overflow-x-hidden">
                 <AccessGate>
                   <SectionTabs />
                   {children}
