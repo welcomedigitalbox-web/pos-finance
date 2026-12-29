@@ -118,7 +118,9 @@ export default function FinancialReportsPage() {
       } else {
         const ms = monthList(from, to);
         const all = await Promise.all(ms.map((m) => tb(m.from, m.to)));
-        setCols(ms.map((m, i) => ({ label: m.label, rows: all[i] })));
+        const mc = ms.map((m, i) => ({ label: m.label, rows: all[i] }));
+        const used = mc.filter((c) => c.rows.some((r) => (r.type === "income" || r.type === "expense") && (r.debit || r.credit)));
+        setCols(used.length ? used : mc);
         setMain([]); setPrev([]);
       }
       setShown({ kind, from, to, cmp, cFrom, cTo, store, printed: new Date().toLocaleString("sv-SE", { timeZone: "Asia/Yangon" }) });
@@ -143,6 +145,16 @@ export default function FinancialReportsPage() {
     shown.kind === "age" ? pay.length > 0
     : ["bs", "top", "plc", "cf"].includes(shown.kind) ? main.length > 0
     : cols.length > 0);
+
+  // Wide reports print landscape; the page size rule is added for the print and removed after.
+  function printReport() {
+    const st = document.createElement("style");
+    st.textContent = `@page { size: ${cols.length > 5 ? "A4 landscape" : "A4"}; margin: 12mm 10mm; }`;
+    document.head.appendChild(st);
+    const done = () => { st.remove(); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
 
   function excelRows(): (string | number)[][] {
     if (!shown) return [];
@@ -180,13 +192,13 @@ export default function FinancialReportsPage() {
         <tr><td className="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase text-slate-500" colSpan={shown?.cmp ? 3 : 2}>{title}</td></tr>
         {rows.map((r) => (
           <tr key={r.code} className="">
-            <td className="px-3 py-1 pl-6 text-slate-700">{r.code} · {r.name}</td>
+            <td className="px-3 py-1 pl-6 text-slate-700 sticky left-0 bg-white">{r.code} · {r.name}</td>
             <td className={TD}>{fmt(r.balance)}</td>
             {shown?.cmp && <td className={TD + " text-slate-400"}>{fmt(pm.get(r.code) || 0)}</td>}
           </tr>
         ))}
         <tr className="border-t border-slate-300 font-semibold">
-          <td className="px-3 py-2">Total {title}</td>
+          <td className="px-3 py-2 sticky left-0 bg-white">Total {title}</td>
           <td className={TD}>{fmt(total)}</td>
           {shown?.cmp && <td className={TD + " text-slate-400"}>{fmt(ptotal)}</td>}
         </tr>
@@ -204,7 +216,7 @@ export default function FinancialReportsPage() {
       <table id="fr-table" className="w-full text-sm print:text-[11px] min-w-[520px]">
         <thead className="text-xs text-slate-600 border-b-2 border-slate-800">
           <tr>
-            <th className="text-left px-3 py-2">Account</th>
+            <th className="text-left px-3 py-2 sticky left-0 bg-white">Account</th>
             <th className={TH}>As at {shown?.to}</th>
             {shown?.cmp && <th className={TH}>As at {shown.cmp}</th>}
           </tr>
@@ -214,17 +226,17 @@ export default function FinancialReportsPage() {
           <Section title="Liabilities" rows={L} prevRows={pL} />
           <Section title="Equity" rows={E} prevRows={pE} />
           <tr className="">
-            <td className="px-3 py-1 pl-6 text-slate-700">Profit for the period to date</td>
+            <td className="px-3 py-1 pl-6 text-slate-700 sticky left-0 bg-white">Profit for the period to date</td>
             <td className={TD}>{fmt(profit)}</td>
             {shown?.cmp && <td className={TD + " text-slate-400"}>{fmt(pProfit)}</td>}
           </tr>
           <tr className="border-t-2 border-slate-800 font-bold">
-            <td className="px-3 py-2">Total liabilities and equity</td>
+            <td className="px-3 py-2 sticky left-0 bg-white">Total liabilities and equity</td>
             <td className={TD}>{fmt(totR)}</td>
             {shown?.cmp && <td className={TD + " text-slate-400"}>{fmt(pTotR)}</td>}
           </tr>
           <tr className="font-bold">
-            <td className="px-3 py-2">Total Assets</td>
+            <td className="px-3 py-2 sticky left-0 bg-white">Total Assets</td>
             <td className={TD}>{fmt(totA)}</td>
             {shown?.cmp && <td className={TD + " text-slate-400"}>{fmt(pTotA)}</td>}
           </tr>
@@ -260,14 +272,14 @@ export default function FinancialReportsPage() {
             const vals = cols.map((c) => val(c, a.code, a.type));
             return (
               <tr key={a.code} className="">
-                <td className="px-3 py-1 pl-6 text-slate-700">{a.code} · {a.name}</td>
+                <td className="px-3 py-1 pl-6 text-slate-700 sticky left-0 bg-white">{a.code} · {a.name}</td>
                 {vals.map((v, i) => <td key={i} className={TD}>{fmt(v)}</td>)}
                 <td className={TD + " font-medium"}>{fmt(vals.reduce((s, v) => s + v, 0))}</td>
               </tr>
             );
           })}
           <tr className="border-t border-slate-300 font-semibold">
-            <td className="px-3 py-2">Total {title}</td>
+            <td className="px-3 py-2 sticky left-0 bg-white">Total {title}</td>
             {totals.map((v, i) => <td key={i} className={TD}>{fmt(v)}</td>)}
             <td className={TD}>{fmt(totals.reduce((s, v) => s + v, 0))}</td>
           </tr>
@@ -276,10 +288,10 @@ export default function FinancialReportsPage() {
     };
     const net = cols.map((_, i) => (kinds.includes("income") ? sumType("income")[i] : 0) - (kinds.includes("expense") ? sumType("expense")[i] : 0));
     return (
-      <table id="fr-table" className="w-full text-sm" style={{ minWidth: 560 + cols.length * 90 }}>
+      <table id="fr-table" className="w-full text-sm print:text-[11px] min-w-[800px] print:min-w-0">
         <thead className="text-xs text-slate-600 border-b-2 border-slate-800">
           <tr>
-            <th className="text-left px-3 py-2">Account</th>
+            <th className="text-left px-3 py-2 sticky left-0 bg-white">Account</th>
             {cols.map((c) => <th key={c.label} className={TH}>{c.label}</th>)}
             <th className={TH}>Total</th>
           </tr>
@@ -289,7 +301,7 @@ export default function FinancialReportsPage() {
           {kinds.includes("expense") && block("expense", "Expenses")}
           {kinds.length === 2 && (
             <tr className="border-t-2 border-slate-800 font-bold">
-              <td className="px-3 py-2">Net Profit</td>
+              <td className="px-3 py-2 sticky left-0 bg-white">Net Profit</td>
               {net.map((v, i) => <td key={i} className={TD + (v < 0 ? " text-red-600" : "")}>{fmt(v)}</td>)}
               <td className={TD}>{fmt(net.reduce((s, v) => s + v, 0))}</td>
             </tr>
@@ -317,13 +329,13 @@ export default function FinancialReportsPage() {
           <tr><td className="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase text-slate-500" colSpan={4}>{title}</td></tr>
           {items.map((a) => (
             <tr key={a.code} className="">
-              <td className="px-3 py-1 pl-6 text-slate-700">{a.code} · {a.name}</td>
+              <td className="px-3 py-1 pl-6 text-slate-700 sticky left-0 bg-white">{a.code} · {a.name}</td>
               <td className={TD}>{fmt(v(mm, a))}</td><td className={TD}>{fmt(v(pm, a))}</td>
               <td className={TD}>{chg(v(mm, a), v(pm, a))}</td>
             </tr>
           ))}
           <tr className="border-t border-slate-300 font-semibold">
-            <td className="px-3 py-2">Total {title}</td><td className={TD}>{fmt(ta)}</td><td className={TD}>{fmt(tb2)}</td><td className={TD}>{chg(ta, tb2)}</td>
+            <td className="px-3 py-2 sticky left-0 bg-white">Total {title}</td><td className={TD}>{fmt(ta)}</td><td className={TD}>{fmt(tb2)}</td><td className={TD}>{chg(ta, tb2)}</td>
           </tr>
         </>
       );
@@ -332,14 +344,14 @@ export default function FinancialReportsPage() {
     return (
       <table id="fr-table" className="w-full text-sm print:text-[11px] min-w-[560px]">
         <thead className="text-xs text-slate-600 border-b-2 border-slate-800">
-          <tr><th className="text-left px-3 py-2">Account</th>
+          <tr><th className="text-left px-3 py-2 sticky left-0 bg-white">Account</th>
             <th className={TH}>{shown?.from} - {shown?.to}</th><th className={TH}>{shown?.cFrom} - {shown?.cTo}</th><th className={TH}>Change</th></tr>
         </thead>
         <tbody>
           {block("income", "Income")}
           {block("expense", "Expenses")}
           <tr className="border-t-2 border-slate-800 font-bold">
-            <td className="px-3 py-2">Net Profit</td><td className={TD}>{fmt(net(mm))}</td><td className={TD}>{fmt(net(pm))}</td><td className={TD}>{chg(net(mm), net(pm))}</td>
+            <td className="px-3 py-2 sticky left-0 bg-white">Net Profit</td><td className={TD}>{fmt(net(mm))}</td><td className={TD}>{fmt(net(pm))}</td><td className={TD}>{chg(net(mm), net(pm))}</td>
           </tr>
         </tbody>
       </table>
@@ -374,9 +386,9 @@ export default function FinancialReportsPage() {
         <tr><td className="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase text-slate-500" colSpan={2}>{title}</td></tr>
         {first && <tr className=""><td className="px-3 py-1.5">{first.label}</td><td className={TD}>{fmt(first.v)}</td></tr>}
         {rows.map((x) => (
-          <tr key={x.code} className=""><td className="px-3 py-1 pl-6 text-slate-700">{x.code} · {x.name}</td><td className={TD}>{fmt(x.v)}</td></tr>
+          <tr key={x.code} className=""><td className="px-3 py-1 pl-6 text-slate-700 sticky left-0 bg-white">{x.code} · {x.name}</td><td className={TD}>{fmt(x.v)}</td></tr>
         ))}
-        <tr className="border-t border-slate-300 font-semibold"><td className="px-3 py-2">Net cash from {title.toLowerCase()}</td><td className={TD}>{fmt(tot || 0)}</td></tr>
+        <tr className="border-t border-slate-300 font-semibold"><td className="px-3 py-2 sticky left-0 bg-white">Net cash from {title.toLowerCase()}</td><td className={TD}>{fmt(tot || 0)}</td></tr>
       </>
     );
     const openCash = prev.filter((r) => cash.has(r.code)).reduce((s, r) => s + r.balance, 0);
@@ -387,7 +399,7 @@ export default function FinancialReportsPage() {
           {sect("Operating activities", oper, { label: "Net profit", v: profit }, totalO)}
           {sect("Investing activities", invest, undefined, totalI)}
           {sect("Financing activities", fin, undefined, totalF)}
-          <tr className="border-t-2 border-slate-800 font-bold"><td className="px-3 py-2">Net change in cash and bank</td><td className={TD}>{fmt(total)}</td></tr>
+          <tr className="border-t-2 border-slate-800 font-bold"><td className="px-3 py-2 sticky left-0 bg-white">Net change in cash and bank</td><td className={TD}>{fmt(total)}</td></tr>
           <tr><td className="px-3 py-1.5">Cash and bank at start</td><td className={TD}>{fmt(openCash)}</td></tr>
           <tr className="font-semibold"><td className="px-3 py-1.5">Cash and bank at end</td><td className={TD}>{fmt(openCash + cashChange)}</td></tr>
           <tr className="text-xs">
@@ -418,12 +430,12 @@ export default function FinancialReportsPage() {
         <tbody>
           {rows.map(([name, a]) => (
             <tr key={name} className="">
-              <td className="px-3 py-1 pl-6 text-slate-700">{name}</td>{a.map((v, i) => <td key={i} className={TD}>{fmt(v)}</td>)}
+              <td className="px-3 py-1 pl-6 text-slate-700 sticky left-0 bg-white">{name}</td>{a.map((v, i) => <td key={i} className={TD}>{fmt(v)}</td>)}
               <td className={TD + " font-medium"}>{fmt(a.reduce((s, v) => s + v, 0))}</td>
             </tr>
           ))}
           <tr className="border-t-2 border-slate-800 font-bold">
-            <td className="px-3 py-2">Total</td>{tot.map((v, i) => <td key={i} className={TD}>{fmt(v)}</td>)}<td className={TD}>{fmt(tot.reduce((s, v) => s + v, 0))}</td>
+            <td className="px-3 py-2 sticky left-0 bg-white">Total</td>{tot.map((v, i) => <td key={i} className={TD}>{fmt(v)}</td>)}<td className={TD}>{fmt(tot.reduce((s, v) => s + v, 0))}</td>
           </tr>
         </tbody>
       </table>
@@ -437,18 +449,18 @@ export default function FinancialReportsPage() {
     return (
       <table id="fr-table" className="w-full text-sm print:text-[11px] min-w-[480px]">
         <thead className="text-xs text-slate-600 border-b-2 border-slate-800">
-          <tr><th className="text-left px-3 py-2">Account</th><th className={TH}>Amount</th><th className={TH}>%</th></tr>
+          <tr><th className="text-left px-3 py-2 sticky left-0 bg-white">Account</th><th className={TH}>Amount</th><th className={TH}>%</th></tr>
         </thead>
         <tbody>
           {rows.slice(0, limit).map((r) => (
             <tr key={r.code} className="">
-              <td className="px-3 py-1 pl-6 text-slate-700">{r.code} · {r.name}</td>
+              <td className="px-3 py-1 pl-6 text-slate-700 sticky left-0 bg-white">{r.code} · {r.name}</td>
               <td className={TD}>{fmt(exp(r))}</td>
               <td className={TD}>{total ? ((exp(r) * 100) / total).toFixed(1) + "%" : ""}</td>
             </tr>
           ))}
           <tr className="border-t border-slate-300 font-semibold">
-            <td className="px-3 py-2">Total (all expenses)</td><td className={TD}>{fmt(total)}</td><td />
+            <td className="px-3 py-2 sticky left-0 bg-white">Total (all expenses)</td><td className={TD}>{fmt(total)}</td><td />
           </tr>
         </tbody>
       </table>
@@ -486,7 +498,7 @@ export default function FinancialReportsPage() {
           {busy ? "Loading..." : "Run"}
         </button>
         <button onClick={toExcel} disabled={!hasData} className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium disabled:opacity-40">Excel</button>
-        <button onClick={() => window.print()} disabled={!hasData} className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium disabled:opacity-40">Print</button>
+        <button onClick={printReport} disabled={!hasData} className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium disabled:opacity-40">Print</button>
       </div>
 
       {err && <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-700 mb-4">{err}</div>}
@@ -503,7 +515,7 @@ export default function FinancialReportsPage() {
 
       {shown && !hasData && !busy && <p className="text-sm text-slate-400 text-center py-10">No data</p>}
       {hasData && (
-        <div className="bg-white border border-slate-200 border-t-0 rounded-b-lg px-6 pb-6 overflow-x-auto print:border-0 print:p-0">
+        <div className="bg-white border border-slate-200 border-t-0 rounded-b-lg px-6 pb-6 overflow-x-auto print:overflow-visible print:border-0 print:p-0">
           {shown?.kind === "bs" ? renderBS()
             : shown?.kind === "top" ? renderTop()
             : shown?.kind === "plc" ? renderPLC()
