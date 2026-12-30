@@ -137,11 +137,16 @@ export default function FinanceDashboardPage() {
   const pivot = useMemo(() => {
     const rows: Record<string, Record<string, number>> = {};
     const cols = new Set<string>(["Store", "Online"]);
-    for (const st of stores) rows[st.id] = {};
+    // Warehouses and the closed ONLINE shops all sell online now, so they read
+    // as one "Online" line. Same money, fewer lines.
+    const FOLD = new Set(["YGN-WH", "MDY-WH", "TRANSIT_WH", "ONLINE_YGN", "ONLINE_MDY"]);
+    const rowOf = (id: string) => (FOLD.has(id) ? "Online" : id);
+    for (const st of stores) if (!FOLD.has(st.id)) rows[st.id] = {};
     for (const r of d?.pivot || []) {
+      const sid = rowOf(r.store);
       cols.add(r.channel);
-      rows[r.store] = rows[r.store] || {};
-      rows[r.store][r.channel] = (rows[r.store][r.channel] || 0) + n(r.amount);
+      rows[sid] = rows[sid] || {};
+      rows[sid][r.channel] = (rows[sid][r.channel] || 0) + n(r.amount);
     }
     const keys = Object.keys(rows).sort((a2, b2) =>
       Object.values(rows[b2]).reduce((x, y) => x + y, 0) - Object.values(rows[a2]).reduce((x, y) => x + y, 0));
