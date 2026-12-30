@@ -22,7 +22,7 @@ export default function Nav() {
 
   // A section is listed when the person may open at least one of its pages,
   // and it opens at the first page they are allowed.
-  const sections = SECTIONS.map((s) => ({
+  const sections = SECTIONS.filter((s) => s.key !== "dashboard").map((s) => ({
     section: s,
     tabs: s.tabs.filter((tab) => hasPermission(profile, tab.key)),
   })).filter((s) => s.tabs.length > 0);
@@ -40,10 +40,10 @@ export default function Nav() {
           mobileOpen ? "translate-x-0" : "-translate-x-full sm:translate-x-0"
         }`}
       >
-        <div className="px-4 pb-3 flex items-center gap-2">
+        <Link href="/" className="px-4 pb-3 flex items-center gap-2">
           <span className="text-2xl">💰</span>
           <span className="font-semibold">{t("dept_finance")}</span>
-        </div>
+        </Link>
 
         <div className="pb-2">
           {sections.map(({ section, tabs }) => {

@@ -52,7 +52,7 @@ export default function FinanceHomePage() {
     })
     .filter((c) => c.href);
 
-  const who = profile.name || profile.email.split("@")[0];
+  const who = (profile.name || profile.email).split("@")[0];
 
   return (
     <div>
