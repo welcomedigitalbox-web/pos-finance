@@ -63,6 +63,12 @@ export default function FinanceSuppliersPage() {
   const [banks, setBanks] = useState<Record<string, Bank[]>>({});
   const [docs, setDocs] = useState<Record<string, Doc[]>>({});
   const [q, setQ] = useState("");
+  // Arriving from the global search: ?q=<what was typed>.
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("q");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (v) setQ(v);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<Supplier | null>(null);
 

@@ -61,6 +61,12 @@ export default function FinanceCostingPage() {
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [q, setQ] = useState("");
+  // Arriving from the global search: ?q=<what was typed>.
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("q");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (v) setQ(v);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
 

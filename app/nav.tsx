@@ -9,6 +9,7 @@ import { useLanguage } from "./language-context";
 import type { TranslationKey } from "./i18n";
 import { hasPermission } from "./permissions";
 import { SECTIONS, sectionFor } from "./sections";
+import GlobalSearch from "./global-search";
 
 export default function Nav() {
   const pathname = usePathname();
@@ -75,6 +76,7 @@ export default function Nav() {
               <h1 className="font-semibold text-base sm:text-lg truncate">{t("dept_finance")}</h1>
             </div>
 
+            <GlobalSearch />
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <a href={`${APP_URL.report}/dashboard`} className="border border-slate-200 rounded-lg px-2 py-1.5 text-xs sm:text-sm bg-white text-slate-600 hover:bg-slate-50 whitespace-nowrap">📋 Daily Report</a>
 
