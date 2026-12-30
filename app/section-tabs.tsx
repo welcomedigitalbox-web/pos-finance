@@ -26,7 +26,7 @@ export default function SectionTabs() {
   if (tabs.length < 2) return null;
 
   return (
-    <div className="print:hidden -mx-4 sm:-mx-6 mb-4 border-b border-slate-200 bg-white">
+    <div className="print:hidden sticky top-[var(--hdr-h,5.25rem)] z-10 -mx-4 sm:-mx-6 mb-4 border-b border-slate-200 bg-white">
       <div className="flex gap-1 overflow-x-auto px-4 sm:px-6">
         {tabs.map((tab) => {
           const active = tab.href === here.tab.href;

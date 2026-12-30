@@ -19,6 +19,17 @@ export default function Nav() {
 
   useEffect(() => setMobileOpen(false), [pathname]);
 
+  // The tab row under the header sticks just below it, so tell it how tall the header is.
+  useEffect(() => {
+    const el = document.getElementById("top-bar");
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--hdr-h", el.offsetHeight + "px");
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pathname, profile]);
+
   if (pathname === "/login" || !profile) return null;
 
   // A section is listed when the person may open at least one of its pages,
@@ -66,8 +77,8 @@ export default function Nav() {
         </div>
       </aside>
 
-      <div className="sm:ml-56 print:ml-0">
-        <div className="print:hidden sticky top-0 z-20 bg-white border-b border-slate-200">
+      <div id="top-bar" className="sm:ml-56 print:ml-0 sticky top-0 z-20 bg-white print:static">
+        <div className="print:hidden border-b border-slate-200">
           <div className="px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button className="sm:hidden text-xl leading-none shrink-0" onClick={() => setMobileOpen(true)}>
